@@ -24,6 +24,7 @@ const EDITABLE = {
   siteUrl: ['SITE_URL', ''],
   metaPixelId: ['META_PIXEL_ID', ''],
   gaId: ['GA_MEASUREMENT_ID', ''],
+  googleTagId: ['GOOGLE_TAG_ID', 'GTM-5LL24D4F'], // тег Google Ads / Google tag
   tgBotToken: ['TELEGRAM_BOT_TOKEN', ''],
   tgChatId: ['TELEGRAM_CHAT_ID', ''],
   smsToken: ['SMS_TOKEN', ''],
@@ -72,6 +73,7 @@ const config = {
   get paymentDetails() { return value('paymentDetails'); },
   get metaPixelId() { return value('metaPixelId'); },
   get gaId() { return value('gaId'); },
+  get googleTagId() { return value('googleTagId'); },
   get siteUrl() { return value('siteUrl').replace(/\/+$/, ''); },
 
   get lessonPrice() { return number('lessonPrice', 1, 100000); },

@@ -979,6 +979,7 @@ const SETTINGS_RULES = {
   siteUrl: (v) => !v || /^https?:\/\/[^\s/]+\.[^\s/]+$/i.test(v),
   metaPixelId: (v) => !v || /^\d{6,20}$/.test(v),
   gaId: (v) => !v || /^G-[A-Z0-9]{4,20}$/i.test(v),
+  googleTagId: (v) => !v || /^(GTM|GT|AW|G)-[A-Z0-9]{4,20}$/i.test(v),
   tgBotToken: (v) => !v || /^\d{5,15}:[\w-]{20,}$/.test(v),
   smsToken: (v) => !v || /^\S{10,200}$/.test(v),
   smsSender: (v) => !v || /^[A-Za-z0-9 ._-]{2,11}$/.test(v),

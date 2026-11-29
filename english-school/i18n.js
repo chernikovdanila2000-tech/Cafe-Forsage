@@ -547,6 +547,8 @@ const dict = {
     'admin.settings.metaPixelIdHint': 'Число з Meta Events Manager. Сайт сам надсилає події Lead, CompleteRegistration, InitiateCheckout і Purchase',
     'admin.settings.gaId': 'Google Analytics (Measurement ID)',
     'admin.settings.gaIdHint': 'Наприклад: G-XXXXXXXXXX',
+    'admin.settings.googleTagId': 'Тег Google Ads (Google tag)',
+    'admin.settings.googleTagIdHint': 'Наприклад: GTM-XXXXXXX або AW-XXXXXXXXX',
     'admin.settings.notifications': 'Сповіщення в Telegram',
     'admin.settings.tgSteps': '1) У Telegram відкрийте @BotFather, надішліть /newbot і скопіюйте токен. 2) Відкрийте свого нового бота й натисніть Start. 3) Вставте токен нижче й натисніть «Зберегти й підключити» — у Telegram прийде повідомлення «✅ Сповіщення підключено».',
     'admin.settings.tgBotToken': 'Токен бота',

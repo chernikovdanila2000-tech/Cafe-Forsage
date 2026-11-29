@@ -197,6 +197,8 @@ test('адмін: налаштування, перевірка полів, ці�
   assert.match(page, /Економія 1\s450 ₴/, 'абонемент 2 550 ₴ замість 4 000 ₴');
   assert.match(home.text, /fbq\('init',"123456789012345"\)/);
   assert.match(home.text, /googletagmanager\.com\/gtag\/js\?id=G-TEST1234/);
+  assert.match(home.text, /googletagmanager\.com\/gtm\.js\?id=GTM-5LL24D4F/, 'тег Google Ads за замовчуванням');
+  assert.equal((home.text.match(/function gtag/g) || []).length, 1, 'gtag оголошено один раз');
   assert.match(home.text, /https:\/\/t\.me\/inkwell_academy/);
   assert.match(home.text, /https:\/\/instagram\.com\/inkwell\.academy/);
   assert.match(home.text, /og:image" content="https:\/\/inkwell\.academy\/og\.png"/);

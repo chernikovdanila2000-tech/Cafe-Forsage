@@ -105,12 +105,20 @@ const GA_EVENTS = { Lead: 'generate_lead', CompleteRegistration: 'sign_up', Init
 function analytics(events = []) {
   const pixel = /^\d{6,20}$/.test(config.metaPixelId) ? config.metaPixelId : '';
   const ga = /^G-[A-Z0-9]{4,20}$/i.test(config.gaId) ? config.gaId : '';
-  if (!pixel && !ga) return '';
+  // Тег Google (Google Ads): GTM-… вантажиться через gtm.js, AW-/GT-/G- — через gtag/js.
+  const tag = /^(GTM|GT|AW|G)-[A-Z0-9]{4,20}$/i.test(config.googleTagId) ? config.googleTagId : '';
+  if (!pixel && !ga && !tag) return '';
   const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
   let out = '';
-  if (ga) {
-    out += `<script async src="https://www.googletagmanager.com/gtag/js?id=${ga}"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${json(ga)});${
+  const ids = [...new Set([tag, ga].filter(Boolean))];
+  if (ids.length) {
+    out += ids.map((id) => (/^GTM-/i.test(id)
+      ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${id}"></script>`
+      : `<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`)).join('\n');
+    out += `
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());${
+  ids.filter((id) => !/^GTM-/i.test(id)).map((id) => `gtag('config',${json(id)});`).join('')
+}${
   events.map((e) => `gtag('event',${json(GA_EVENTS[e.name] || e.name)},${json(e.value ? { value: e.value, currency: 'UAH' } : {})});`).join('')
 }</script>`;
   }
@@ -595,6 +603,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
   const links = contactLinks();
   const events = [];
   if (msg === 'registered') events.push({ name: 'CompleteRegistration' });
+  if (msg === 'booked_trial') events.push({ name: 'Lead' });
   if (msg === 'paid' || msg === 'payment_pending') {
     const last = orders[0];
     events.push({ name: 'Purchase', value: last ? last.amount : single.price });
@@ -1289,6 +1298,7 @@ function adminSettings(ctx, { values, counts, notice, error }) {
           <div class="form-2">
             ${field('metaPixelId', { hint: 'admin.settings.metaPixelIdHint', placeholder: '123456789012345' })}
             ${field('gaId', { hint: 'admin.settings.gaIdHint', placeholder: 'G-XXXXXXXXXX' })}
+            ${field('googleTagId', { hint: 'admin.settings.googleTagIdHint', placeholder: 'GTM-XXXXXXX' })}
           </div>
         </div>
       </div>
@@ -1399,7 +1409,7 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
     </div>
   </div>
 </section>`;
-  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app' });
+  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app', events: ctx.msg === 'booked_trial' ? [{ name: 'Lead' }] : [] });
 }
 
 function bookingsTable(list, lang, { showTeacher }) {
