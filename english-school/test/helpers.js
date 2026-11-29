@@ -9,7 +9,9 @@ const path = require('node:path');
 function startSite(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkwell-test-'));
   const port = 3900 + Math.floor(Math.random() * 1000);
-  const telegram = { messages: [] };
+  // Фальшивий Telegram: messages — тексти надісланих повідомлень, sent — повні запити, updates — вхідні повідомлення для бота.
+  const telegram = { messages: [], sent: [], updates: [{ update_id: 1, message: { chat: { id: 4242 }, from: { id: 4242 }, text: '/start' } }], nextId: 2 };
+  telegram.push = (message) => telegram.updates.push({ update_id: telegram.nextId++, message });
   const sms = { messages: [] }; // фальшивий TurboSMS на тому ж сервері
   const tgServer = http.createServer((req, res) => {
     let body = '';
@@ -24,9 +26,14 @@ function startSite(env = {}) {
       const method = req.url.split('/').pop();
       let result = true;
       if (method === 'getMe') result = { username: 'inkwell_test_bot' };
-      if (method === 'getUpdates') result = [{ message: { chat: { id: 4242 } } }];
-      if (method === 'sendMessage') telegram.messages.push(data.text);
-      res.setHeader('Content-Type', 'application/json');
+      if (method === 'sendMessage') { telegram.messages.push(data.text); telegram.sent.push(data); }
+      if (method === 'getUpdates') {
+        // Як справжній long polling: віддаємо нові оновлення або чекаємо трохи й повертаємо порожньо.
+        const fresh = () => telegram.updates.filter((u) => u.update_id >= (data.offset || 0));
+        const answer = () => res.end(JSON.stringify({ ok: true, result: fresh() }));
+        if (fresh().length) return answer();
+        return setTimeout(answer, 150);
+      }
       res.end(JSON.stringify({ ok: true, result }));
     });
   });
@@ -47,6 +54,7 @@ function startSite(env = {}) {
         RAILWAY_ENVIRONMENT_NAME: '',
         RAILWAY_VOLUME_MOUNT_PATH: '',
         NODE_ENV: 'test',
+        PHONE_VERIFY: 'off',
         ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

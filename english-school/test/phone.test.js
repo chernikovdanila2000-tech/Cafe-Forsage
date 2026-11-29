@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { startSite, makeBrowser, plain } = require('./helpers');
 
 const ADMIN = { email: 'admin@test.ua', password: 'admin12345' };
-const site = startSite({ ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, DEMO_PAYMENTS: 'true' });
+const site = startSite({ ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, DEMO_PAYMENTS: 'true', PHONE_VERIFY: 'on' });
 const browser = () => makeBrowser(site.base);
 const codeFor = (digits) => [...site.sms.messages].reverse().find((m) => m.to === digits).text.match(/(\d{6})/)[1];
 let ip = 1;

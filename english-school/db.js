@@ -464,6 +464,38 @@ const bookings = {
   },
 };
 
+// Підтвердження номера через Telegram: одноразовий код у посиланні t.me/<бот>?start=v_<код>.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tg_verify (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token      TEXT NOT NULL UNIQUE,
+    chat_id    TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+const tgVerify = {
+  // Повертає код учня (створює, якщо ще немає).
+  tokenFor(userId) {
+    const row = db.prepare('SELECT token FROM tg_verify WHERE user_id = ?').get(userId);
+    if (row) return row.token;
+    const token = crypto.randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO tg_verify (user_id, token) VALUES (?, ?)').run(userId, token);
+    return token;
+  },
+  byToken(token) {
+    return db.prepare('SELECT * FROM tg_verify WHERE token = ?').get(token);
+  },
+  byChat(chatId) {
+    return db.prepare('SELECT * FROM tg_verify WHERE chat_id = ? ORDER BY created_at DESC LIMIT 1').get(String(chatId));
+  },
+  setChat(userId, chatId) {
+    db.prepare('UPDATE tg_verify SET chat_id = ? WHERE user_id = ?').run(String(chatId), userId);
+  },
+  remove(userId) {
+    db.prepare('DELETE FROM tg_verify WHERE user_id = ?').run(userId);
+  },
+};
+
 // Коди підтвердження номера (зберігаємо лише хеш коду).
 const phoneCodes = {
   get(userId) {
@@ -526,4 +558,4 @@ function ensureAdmin() {
   }
 }
 
-module.exports = { schedule, bookings, phoneCodes, UPLOADS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
+module.exports = { schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };

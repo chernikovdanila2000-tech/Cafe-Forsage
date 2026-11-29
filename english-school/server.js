@@ -25,6 +25,7 @@ const legal = require('./legal');
 const notify = require('./notify');
 const slots = require('./slots');
 const sms = require('./sms');
+const tgbot = require('./tgbot');
 const { t, LANGS, DEFAULT_LANG } = require('./i18n');
 
 db.ensureAdmin();
@@ -142,7 +143,10 @@ const notFound = (req, res) => res.status(404).send(views.notFound(ctx(req)));
 const safeNext = (value) => (typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : '/dashboard');
 
 // Учень із непідтвердженим номером (коли SMS налаштовано) спершу підтверджує його.
-const needsPhone = (user) => config.sms.enabled && !user.is_admin && !user.is_teacher && !user.phone_verified;
+// Підтвердження номера вмикається, коли підключено бота Telegram (безкоштовно) або SMS (TurboSMS).
+// PHONE_VERIFY=off вимикає перевірку повністю (використовують старі тести).
+const phoneCheckOn = () => process.env.PHONE_VERIFY !== 'off' && (Boolean(tgbot.username()) || config.sms.enabled);
+const needsPhone = (user) => phoneCheckOn() && !user.is_admin && !user.is_teacher && !user.phone_verified;
 
 function requireLogin(req, res, next) {
   if (req.user) return next();
@@ -309,7 +313,7 @@ app.post('/register', (req, res) => {
   if (!values.name) return fail('err.name');
   if (!isEmail(values.email)) return fail('err.email');
   if (values.phone.replace(/\D/g, '').length < 9) return fail('err.phone');
-  if (config.sms.enabled) {
+  if (phoneCheckOn()) {
     const digits = sms.normalize(values.phone);
     if (!digits) return fail('err.phone');
     if (db.users.phoneTaken(digits)) return fail('err.phoneTaken');
@@ -321,12 +325,12 @@ app.post('/register', (req, res) => {
   if (limitRegister(req)) return fail('msg.too_many', 429);
 
   // Поки SMS не налаштовано, номер не перевіряємо — і потім такого учня не блокуємо.
-  const userId = db.users.create({ ...values, password, source: req.source, phoneVerified: !config.sms.enabled });
+  const userId = db.users.create({ ...values, password, source: req.source, phoneVerified: !phoneCheckOn() });
   notify.events.registration({ ...values, source: req.source });
   startSession(res, userId);
   const next = req.body.next ? safeNext(req.body.next) : '/dashboard?msg=registered';
-  if (config.sms.enabled) {
-    sendPhoneCode(db.users.byId(userId));
+  if (phoneCheckOn()) {
+    if (config.sms.enabled) sendPhoneCode(db.users.byId(userId));
     return res.redirect(`/verify-phone?next=${encodeURIComponent(next)}`);
   }
   res.redirect(next);
@@ -356,22 +360,48 @@ async function sendPhoneCode(user) {
 
 const verifyNext = (req) => safeNext(req.query.next || req.body?.next || '/dashboard');
 
+// Сторінка підтвердження: кнопка Telegram (якщо бот підключено) і/або код з SMS.
+function verifyPage(req, { error = null, notice = null } = {}) {
+  const bot = tgbot.username();
+  return views.verifyPhone(ctx(req), {
+    next: verifyNext(req), error, notice,
+    tgUrl: bot ? `https://t.me/${bot}?start=v_${db.tgVerify.tokenFor(req.user.id)}` : null,
+    smsOn: config.sms.enabled,
+  });
+}
+
+// Telegram підтвердив номер: позначаємо акаунт (номер беремо з Telegram — він справжній).
+tgbot.hooks.onPhone = (userId, digits) => {
+  const user = db.users.byId(userId);
+  if (!user) return 'gone';
+  if (user.phone_verified) return 'ok';
+  if (db.users.phoneTaken(digits, userId)) return 'taken';
+  db.users.markPhoneVerified(userId, `+${digits}`);
+  db.tgVerify.remove(userId);
+  db.phoneCodes.remove(userId);
+  notify.send([`✅ <b>Номер підтверджено</b> (Telegram)`, `${user.name} · +${digits}`.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])]);
+  return 'ok';
+};
+
+// Сторінка підтвердження перевіряє, чи номер уже підтверджено в Telegram, і сама переходить далі.
+app.get('/verify-phone/status', requireLogin, (req, res) => res.json({ verified: !needsPhone(req.user) }));
+
 app.get('/verify-phone', requireLogin, async (req, res) => {
   const user = req.user;
   if (!needsPhone(user)) return res.redirect(verifyNext(req));
   let error = null;
-  if (!db.phoneCodes.get(user.id) || db.phoneCodes.get(user.id).expires_at < Date.now()) {
+  if (config.sms.enabled && (!db.phoneCodes.get(user.id) || db.phoneCodes.get(user.id).expires_at < Date.now())) {
     const fail = limitSms(req) ? 'msg.too_many' : await sendPhoneCode(user);
     if (fail && fail !== 'verify.wait') error = t(req.lang, fail);
   }
-  res.send(views.verifyPhone(ctx(req), { next: verifyNext(req), error, notice: req.query.msg ? t(req.lang, `verify.${req.query.msg}`) : null }));
+  res.send(verifyPage(req, { error, notice: req.query.msg ? t(req.lang, `verify.${req.query.msg}`) : null }));
 });
 
 app.post('/verify-phone', requireLogin, (req, res) => {
   const user = req.user;
   const next = verifyNext(req);
   if (!needsPhone(user)) return res.redirect(next);
-  const fail = (key) => res.status(400).send(views.verifyPhone(ctx(req), { next, error: t(req.lang, key) }));
+  const fail = (key) => res.status(400).send(verifyPage(req, { error: t(req.lang, key) }));
   const entry = db.phoneCodes.get(user.id);
   const code = String(req.body.code || '').replace(/\D/g, '');
   if (!entry || entry.expires_at < Date.now()) return fail('verify.expired');
@@ -391,7 +421,7 @@ app.post('/verify-phone/resend', requireLogin, async (req, res) => {
   const next = encodeURIComponent(verifyNext(req));
   if (!needsPhone(req.user)) return res.redirect(verifyNext(req));
   const fail = limitSms(req) ? 'msg.too_many' : await sendPhoneCode(req.user);
-  if (fail) return res.status(fail === 'verify.wait' ? 200 : 400).send(views.verifyPhone(ctx(req), { next: verifyNext(req), error: t(req.lang, fail) }));
+  if (fail) return res.status(fail === 'verify.wait' ? 200 : 400).send(verifyPage(req, { error: t(req.lang, fail) }));
   res.redirect(`/verify-phone?msg=sent&next=${next}`);
 });
 
@@ -399,14 +429,16 @@ app.post('/verify-phone/resend', requireLogin, async (req, res) => {
 app.post('/verify-phone/change', requireLogin, async (req, res) => {
   const user = req.user;
   if (!needsPhone(user)) return res.redirect(verifyNext(req));
-  const fail = (key) => res.status(400).send(views.verifyPhone(ctx(req), { next: verifyNext(req), error: t(req.lang, key) }));
+  const fail = (key) => res.status(400).send(verifyPage(req, { error: t(req.lang, key) }));
   const digits = sms.normalize(req.body.phone);
   if (!digits) return fail('err.phone');
   if (db.users.phoneTaken(digits, user.id)) return fail('err.phoneTaken');
   db.users.setPhone(user.id, `+${digits}`);
   db.phoneCodes.remove(user.id);
-  const error = limitSms(req) ? 'msg.too_many' : await sendPhoneCode(db.users.byId(user.id));
-  if (error) return fail(error);
+  if (config.sms.enabled) {
+    const error = limitSms(req) ? 'msg.too_many' : await sendPhoneCode(db.users.byId(user.id));
+    if (error) return fail(error);
+  }
   res.redirect(`/verify-phone?msg=sent&next=${encodeURIComponent(verifyNext(req))}`);
 });
 
@@ -591,7 +623,7 @@ app.post('/account', requireUser, (req, res) => {
   // Новий номер учня (коли SMS увімкнено) треба знову підтвердити кодом.
   const student = !req.user.is_admin && !req.user.is_teacher;
   const changed = sms.normalize(phone) !== sms.normalize(req.user.phone);
-  if (config.sms.enabled && student && changed) {
+  if (phoneCheckOn() && student && changed) {
     const digits = sms.normalize(phone);
     if (!digits) return res.status(400).send(views.account(ctx(req), { error: t(req.lang, 'err.phone') }));
     if (db.users.phoneTaken(digits, req.user.id)) return res.status(400).send(views.account(ctx(req), { error: t(req.lang, 'err.phoneTaken') }));
@@ -602,7 +634,7 @@ app.post('/account', requireUser, (req, res) => {
     phone,
     level: views.LEVEL_CODES.includes(req.body.level) ? req.body.level : req.user.level,
   });
-  if (config.sms.enabled && student && changed) {
+  if (phoneCheckOn() && student && changed) {
     db.users.setPhone(req.user.id, phone);
     db.phoneCodes.remove(req.user.id);
     return res.redirect('/verify-phone?next=%2Faccount');
@@ -1006,6 +1038,7 @@ app.use((err, req, res, next) => {
 
 app.listen(config.port, '0.0.0.0', () => {
   console.log(`${config.schoolName} працює на порту ${config.port}: http://localhost:${config.port}`);
+  tgbot.start(); // читаємо повідомлення бота: підтвердження номера й підключення сповіщень
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') console.error(`\n  Порт ${config.port} уже зайнятий. Запустіть на іншому: PORT=8080 npm start\n`);
   else console.error(err);

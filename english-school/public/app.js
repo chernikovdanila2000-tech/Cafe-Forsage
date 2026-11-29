@@ -109,3 +109,18 @@ document.querySelectorAll('form[data-multi]').forEach((form) => {
   });
   update();
 });
+
+// Сторінка підтвердження номера: перевіряємо, чи номер уже підтверджено в Telegram.
+const verifyWait = document.querySelector('[data-verify-status]');
+if (verifyWait) {
+  const check = async () => {
+    try {
+      const res = await fetch(verifyWait.dataset.verifyStatus, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (data.verified) { window.location.href = verifyWait.dataset.next || '/dashboard'; return; }
+    } catch { /* спробуємо ще раз */ }
+    setTimeout(check, 3000);
+  };
+  setTimeout(check, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}

@@ -32,12 +32,12 @@ function send(lines) {
     });
 }
 
-// Знаходить чат, у якому адміністратор написав боту, і надсилає тестове повідомлення.
+// Знаходить чат, у якому адміністратор написав боту (повідомлення читає tgbot.js), і надсилає тестове повідомлення.
 async function connect(token) {
   const me = await call(token, 'getMe');
-  const updates = await call(token, 'getUpdates', { limit: 50 });
-  const chat = updates.map((u) => (u.message || u.my_chat_member || u.channel_post)?.chat).filter(Boolean).pop();
-  if (!chat) return { ok: false, bot: me.username };
+  const { chatId } = await require('./tgbot').waitForChat();
+  if (!chatId) return { ok: false, bot: me.username };
+  const chat = { id: chatId };
   await call(token, 'sendMessage', {
     chat_id: chat.id,
     text: `✅ Сповіщення ${config.schoolName} підключено. Сюди приходитимуть нові заявки, реєстрації та оплати.`,

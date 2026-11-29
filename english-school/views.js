@@ -168,7 +168,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=22">
+<link rel="stylesheet" href="/styles.css?v=23">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -220,7 +220,7 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=9" defer></script>
+<script src="/app.js?v=10" defer></script>
 </body>
 </html>`;
 }
@@ -739,22 +739,16 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
 
 // ---------- Оплата ----------
 
-// Підтвердження номера: код з SMS.
-function verifyPhone(ctx, { next = '/dashboard', error, notice }) {
+// Підтвердження номера: кнопка Telegram (безкоштовно) і/або код з SMS.
+function verifyPhone(ctx, { next = '/dashboard', error, notice, tgUrl = null, smsOn = false }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const q = `?next=${encodeURIComponent(next)}`;
-  const body = `
-<section class="auth">
-  <div class="auth-card">
-    <p class="eyebrow">${T('verify.eyebrow')}</p>
-    <h1>${T('verify.title')}</h1>
-    <p class="muted">${T('verify.lead', { phone: user.phone || '' })}</p>
-    ${notice ? `<div class="flash flash-success">${h(notice)}</div>` : ''}
-    ${error ? `<div class="flash flash-error">${h(error)}</div>` : ''}
+  const smsBlock = smsOn ? `
+    ${tgUrl ? `<p class="verify-or"><span>${T('verify.orSms')}</span></p>` : `<p class="muted">${T('verify.lead', { phone: user.phone || '' })}</p>`}
     <form method="post" action="/verify-phone${q}" class="form">
-      <label>${T('verify.code')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus placeholder="000000" class="code-input"></label>
-      <button class="btn btn-accent btn-block" type="submit">${T('verify.submit')}</button>
+      <label>${T('verify.code')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required${tgUrl ? '' : ' autofocus'} placeholder="000000" class="code-input"></label>
+      <button class="btn ${tgUrl ? 'btn-ghost' : 'btn-accent'} btn-block" type="submit">${T('verify.submit')}</button>
     </form>
     <form method="post" action="/verify-phone/resend${q}" class="verify-resend">
       <button class="btn btn-ghost btn-small" type="submit">${T('verify.resend')}</button>
@@ -765,7 +759,27 @@ function verifyPhone(ctx, { next = '/dashboard', error, notice }) {
         <label>${T('auth.phone')}<input name="phone" type="tel" required placeholder="+380 67 000 00 00" autocomplete="tel"></label>
         <button class="btn btn-dark btn-small" type="submit">${T('verify.changeSubmit')}</button>
       </form>
-    </details>
+    </details>` : '';
+  const body = `
+<section class="auth">
+  <div class="auth-card">
+    <p class="eyebrow">${T('verify.eyebrow')}</p>
+    <h1>${T('verify.title')}</h1>
+    ${notice ? `<div class="flash flash-success">${h(notice)}</div>` : ''}
+    ${error ? `<div class="flash flash-error">${h(error)}</div>` : ''}
+    ${tgUrl ? `
+    <p class="muted">${T('verify.tgLead')}</p>
+    <ol class="verify-steps">
+      <li>${T('verify.tgStep1')}</li>
+      <li>${T('verify.tgStep2')}</li>
+      <li>${T('verify.tgStep3')}</li>
+    </ol>
+    <a class="btn btn-accent btn-block btn-tg" href="${h(tgUrl)}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21.9 4.6 18.7 19.7c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.4l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.5z"/></svg>
+      ${T('verify.tgButton')}
+    </a>
+    <p class="verify-wait" data-verify-status="/verify-phone/status" data-next="${h(next)}">${T('verify.tgWaiting')}</p>` : ''}
+    ${smsBlock}
     <form method="post" action="/logout" class="auth-switch"><button class="link-button" type="submit">${T('dash.logout')}</button></form>
   </div>
 </section>`;
