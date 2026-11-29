@@ -85,8 +85,10 @@ test('без оплати — один безкоштовний пробний �
   assert.match(plain((await admin.request('/admin/schedule')).text), /Viber: \+380501234567/);
   const after = (await student.request('/dashboard')).text;
   assert.match(plain(after), /Пробний · 30 хв/);
-  // Другий пробний — не можна: далі тільки після оплати.
-  assert.match(plain(after), /оплатіть разове заняття або абонемент/);
+  // Після запису на пробний — пояснюємо, що платити за нього не треба; другий пробний не можна.
+  assert.match(plain(after), /Ваш пробний урок: .* Він безкоштовний — нічого оплачувати не потрібно/);
+  assert.match(plain(after), /Пробний урок безкоштовний — оплачувати його не треба/);
+  assert.match(plain((await student.request(`/schedule/${ids.teacher}`)).text), /Він безкоштовний — нічого оплачувати не потрібно/);
   assert.equal(slotsOf(after).length, 0);
   const again = await student.request('/book', { method: 'POST', form: { slot: free.at(-29), contact_method: 'viber', contact_value: '+380501234567' } });
   assert.match(again.location, /booking_no_lessons/);

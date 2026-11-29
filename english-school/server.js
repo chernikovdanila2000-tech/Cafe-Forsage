@@ -260,6 +260,7 @@ app.get('/schedule/:id', (req, res) => {
     student,
     canBook: student ? bookingInfo(user).canBook : 0,
     trial: student ? bookingInfo(user).trial : false,
+    trialBooked: student ? bookingInfo(user).trialBooked : null,
     isMine: student && user.teacher_id === teacher.id,
   }));
 });
@@ -488,7 +489,10 @@ function bookingInfo(user) {
   const canBook = Math.max(db.lessons.balance(user.id).left - upcoming.filter((b) => b.kind !== 'trial').length, 0);
   const trial = canBook <= 0 && !db.bookings.hadLessons(user.id);
   const hasSchedule = user.teacher_id ? Object.keys(db.schedule.get(user.teacher_id)).length > 0 : false;
-  return { upcoming, canBook, trial, hasSchedule, freeSlots: user.teacher_id ? slots.grid(user.teacher_id, user.id) : [] };
+  // Майбутній пробний урок — щоб пояснити, що платити за нього не треба.
+  // (лише поки учень нічого не купував — інакше показуємо звичайну підказку про оплату).
+  const trialBooked = db.lessons.balance(user.id).bought ? null : upcoming.find((b) => b.kind === 'trial') || null;
+  return { upcoming, canBook, trial, trialBooked, hasSchedule, freeSlots: user.teacher_id ? slots.grid(user.teacher_id, user.id) : [] };
 }
 
 const bookingLine = (b) => `${b.date.split('-').reverse().join('.')} о ${b.time}`;

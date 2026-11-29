@@ -684,3 +684,4 @@ dialog.confirm[open] { animation: confirm-in .22s cubic-bezier(.2,.8,.2,1); }
 .verify-wait { margin: 14px 0 0; text-align: center; font-size: .88rem; color: var(--muted); }
 .verify-or { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; color: var(--muted); font-size: .85rem; }
 .verify-or::before, .verify-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.trial-free-hint { margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }

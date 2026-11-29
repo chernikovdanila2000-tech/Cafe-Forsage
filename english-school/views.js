@@ -168,7 +168,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=23">
+<link rel="stylesheet" href="/styles.css?v=24">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -565,6 +565,13 @@ function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1 }) {
 
 const hasFree = (days) => days.some((d) => d.times.some((s) => s.status === 'free'));
 
+// Пробний урок уже заброньовано — пояснюємо, що платити за нього не треба.
+const trialBookedNote = (b, lang) => `
+  <div class="booking-note booking-trial">
+    <p><b>🎁 ${t(lang, 'trial.bookedTitle', { when: `${capital(dayLabel(b.date, lang))} · ${b.time}` })}</b></p>
+    <p class="small">${t(lang, 'trial.bookedText')}</p>
+  </div>`;
+
 // «Скасувати» для неоплаченого замовлення.
 const cancelOrderButton = (order, lang) => `
   <form method="post" action="/orders/${order.id}/cancel" data-confirm="${h(t(lang, 'order.cancelConfirm', { id: order.id }))}" data-confirm-danger>
@@ -579,7 +586,7 @@ const trialNote = (lang) => `
     <p class="small">${t(lang, 'trial.pick')}</p>
   </div>`;
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, trial = false, hasSchedule = false, freeSlots = [] }) {
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -644,7 +651,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
             </div>`).join('')}
         </div>` : ''}
       ${!hasSchedule ? `<p class="booking-note">${T('book.noSchedule')}</p>` : `
-        ${canBook > 0 ? `<p class="small"><b>${T('book.left', { n: canBook })}</b></p>` : trial ? trialNote(lang) : `<p class="booking-note">${T('book.payFirst')}</p>`}
+        ${canBook > 0 ? `<p class="small"><b>${T('book.left', { n: canBook })}</b></p>` : trial ? trialNote(lang) : trialBooked ? trialBookedNote(trialBooked, lang) : `<p class="booking-note">${T('book.payFirst')}</p>`}
         ${!hasFree(freeSlots) ? `<p class="booking-note">${T('book.noFree')}</p>` : ''}
         ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable: canBook > 0 || trial, trial: canBook <= 0 && trial, max: canBook }) : ''}`}
     </div>` : ''}
@@ -690,6 +697,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
 
       <div class="panel buy-panel">
         <span class="panel-label">${T('dash.buy')}</span>
+        ${trialBooked && !balance.bought ? `<p class="small trial-free-hint">🎁 ${T('trial.noPay')}</p>` : ''}
         <div class="buy-option">
           <div>
             <b>${T('product.single')}</b>
@@ -1337,7 +1345,7 @@ function studentsList(students, lang) {
 }
 
 // Сторінка «Вільний час» викладача.
-function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, trial, isMine }) {
+function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, trial, trialBooked, isMine }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -1353,13 +1361,15 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
       </div>`;
   } else if (student && canBook <= 0 && trial) {
     note = `${trialNote(lang)}${isMine ? '' : `<p class="small">${h(T('schedule.willChoose', { name: teacher.name }))}</p>`}`;
+  } else if (student && canBook <= 0 && trialBooked) {
+    note = trialBookedNote(trialBooked, lang);
   } else if (student && canBook <= 0) {
     note = `
       <div class="booking-note">
         <p>${T('schedule.payFirst')}</p>
         <div class="hero-actions">
-          <a class="btn btn-ghost btn-small" href="/pay/single">${T('product.single')} · ${money(single.price, lang)}</a>
-          <a class="btn btn-dark btn-small" href="/pay/monthly">${T('product.monthly')} · ${money(monthly.price, lang)}</a>
+          <a class="btn btn-ghost btn-small" href="/pay/single">${h(productName('single', lang))} · ${money(single.price, lang)}</a>
+          <a class="btn btn-dark btn-small" href="/pay/monthly">${h(productName('monthly', lang))} · ${money(monthly.price, lang)}</a>
         </div>
       </div>`;
   } else if (student) {
