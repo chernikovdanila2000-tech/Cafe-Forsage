@@ -685,3 +685,14 @@ dialog.confirm[open] { animation: confirm-in .22s cubic-bezier(.2,.8,.2,1); }
 .verify-or { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; color: var(--muted); font-size: .85rem; }
 .verify-or::before, .verify-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .trial-free-hint { margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+
+/* Відгуки про викладача */
+.teacher-reviews .count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; line-height: 1; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; font-weight: 700; }
+.review-teacher { display: block; font-weight: 500; font-size: .85rem; margin-top: 4px; }
+.teacher-head { display: flex; align-items: center; gap: 22px; margin-bottom: 28px; }
+.teacher-head .avatar { width: 96px; height: 96px; margin: 0; flex: none; }
+.teacher-head h1 { margin: 2px 0 4px; }
+.teacher-head .teacher-role { margin: 0; }
+.reviews-list { grid-template-columns: 1fr; margin-bottom: 28px; }
+.dash .teacher-actions { margin-top: 8px; }
+@media (max-width: 560px) { .teacher-head { gap: 16px; } .teacher-head .avatar { width: 72px; height: 72px; } }

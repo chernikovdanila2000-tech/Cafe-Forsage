@@ -129,3 +129,24 @@ test('зняття ролі викладача прибирає призначе
   assert.equal((await teacher.request('/teacher')).status, 404);
   assert.doesNotMatch(plain((await stranger.request('/dashboard')).text), /Ваш викладач Олександра/);
 });
+
+test('відгуки про викладача: кнопка під карткою, окрема сторінка, додавання в адмінці', async () => {
+  const home = (await stranger.request('/')).text;
+  const links = [...home.matchAll(/href="\/teachers\/(\d+)\/reviews"/g)].map((m) => Number(m[1]));
+  assert.equal(links.length, 2, 'кнопка «Відгуки» під кожним викладачем');
+  const [first, second] = links;
+  assert.match(plain((await stranger.request(`/teachers/${first}/reviews`)).text), /Відгуків поки немає/);
+
+  const form = (await admin.request('/admin/reviews')).text;
+  assert.match(form, new RegExp(`<option value="${first}">Олександра</option>`));
+  await admin.request('/admin/reviews', { method: 'POST', form: { name: 'Марія, 16 років', text: 'Найкращі уроки!', teacher: String(first) } });
+  await admin.request('/admin/reviews', { method: 'POST', form: { name: 'Олег', text: 'Чудова школа.', teacher: '' } });
+
+  const page = plain((await stranger.request(`/teachers/${first}/reviews`)).text);
+  assert.match(page, /Олександра/);
+  assert.match(page, /Найкращі уроки! — Марія, 16 років/);
+  assert.doesNotMatch(page, /Чудова школа/);
+  assert.doesNotMatch(plain((await stranger.request(`/teachers/${second}/reviews`)).text), /Найкращі уроки/);
+  assert.match((await stranger.request('/')).text, new RegExp(`/teachers/${first}/reviews">[\\s\\S]*?count-badge">1<`));
+  assert.equal((await stranger.request('/teachers/9999/reviews')).status, 404);
+});

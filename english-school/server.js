@@ -236,15 +236,23 @@ app.get('/lang/:code', (req, res) => {
 function teacherCards() {
   const accounts = db.teachers.forChoice();
   const norm = (x) => String(x || '').trim().toLowerCase();
+  const reviewCounts = db.reviews.counts();
   return db.teachers.all().map((card) => {
     const account = accounts.find((a) => a.id === card.user_id) || (!card.user_id && accounts.find((a) => norm(a.name) === norm(card.name)));
     const hasSchedule = account ? Object.keys(db.schedule.get(account.id)).length > 0 : false;
-    return { ...card, accountId: hasSchedule ? account.id : null };
+    return { ...card, accountId: hasSchedule ? account.id : null, reviewCount: reviewCounts.get(card.id) || 0 };
   });
 }
 
 app.get('/', (req, res) => {
   res.send(views.home(ctx(req), { teachers: teacherCards(), reviews: db.reviews.all() }));
+});
+
+// Відгуки про конкретного викладача.
+app.get('/teachers/:id/reviews', (req, res) => {
+  const card = teacherCards().find((c) => c.id === Number(req.params.id));
+  if (!card) return notFound(req, res);
+  res.send(views.teacherReviews(ctx(req), { teacher: card, reviews: db.reviews.ofTeacher(card.id) }));
 });
 
 // Вільний час викладача: видно всім; записатися може учень з оплаченими заняттями.
@@ -939,13 +947,14 @@ admin.post('/teachers/:id', withPhoto, (req, res) => {
 });
 
 admin.get('/reviews', (req, res) => {
-  res.send(views.adminReviews(ctx(req), { reviews: db.reviews.all(), counts: adminCounts() }));
+  res.send(views.adminReviews(ctx(req), { reviews: db.reviews.all(), teachers: db.teachers.all(), counts: adminCounts() }));
 });
 
 admin.post('/reviews', (req, res) => {
   const name = field(req.body.name, 80);
   const text = field(req.body.text, 800);
-  if (name && text) db.reviews.create({ name, text });
+  const teacher = db.teachers.get(Number(req.body.teacher) || 0);
+  if (name && text) db.reviews.create({ name, text, teacherId: teacher ? teacher.id : null });
   res.redirect('/admin/reviews?msg=admin.saved');
 });
 

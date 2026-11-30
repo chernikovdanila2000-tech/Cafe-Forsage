@@ -107,6 +107,7 @@ addColumn('users', 'is_teacher', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'teacher_id', 'INTEGER');
 // Картка викладача на сайті може бути пов'язана з його акаунтом — тоді учні бачать фото й опис, коли обирають викладача.
 addColumn('teachers', 'user_id', 'INTEGER');
+addColumn('reviews', 'teacher_id', 'INTEGER');
 
 // Таблиці чату більше не потрібні.
 db.exec('DROP TABLE IF EXISTS chat_reads; DROP TABLE IF EXISTS messages;');
@@ -391,7 +392,11 @@ const teachers = {
       ORDER BY COALESCE(t.position, 1e9), u.name
     `).all();
   },
+  get(id) {
+    return db.prepare('SELECT * FROM teachers WHERE id = ?').get(id);
+  },
   remove(id) {
+    db.prepare('UPDATE reviews SET teacher_id = NULL WHERE teacher_id = ?').run(id);
     db.prepare('DELETE FROM teachers WHERE id = ?').run(id);
   },
 };
@@ -518,12 +523,19 @@ const phoneCodes = {
   },
 };
 
+// teacher_id — картка викладача (teachers.id); порожньо — відгук про школу загалом.
 const reviews = {
   all() {
-    return db.prepare('SELECT * FROM reviews ORDER BY id DESC').all();
+    return db.prepare('SELECT r.*, t.name AS teacher_name FROM reviews r LEFT JOIN teachers t ON t.id = r.teacher_id ORDER BY r.id DESC').all();
   },
-  create({ name, text }) {
-    db.prepare('INSERT INTO reviews (name, text) VALUES (?, ?)').run(name, text);
+  ofTeacher(teacherId) {
+    return db.prepare('SELECT * FROM reviews WHERE teacher_id = ? ORDER BY id DESC').all(teacherId);
+  },
+  counts() {
+    return new Map(db.prepare('SELECT teacher_id, COUNT(*) AS n FROM reviews WHERE teacher_id IS NOT NULL GROUP BY teacher_id').all().map((r) => [r.teacher_id, r.n]));
+  },
+  create({ name, text, teacherId }) {
+    db.prepare('INSERT INTO reviews (name, text, teacher_id) VALUES (?, ?, ?)').run(name, text, teacherId || null);
   },
   remove(id) {
     db.prepare('DELETE FROM reviews WHERE id = ?').run(id);

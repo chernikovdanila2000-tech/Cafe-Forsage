@@ -70,6 +70,7 @@ const handle = (value) => {
 const icon = {
   check: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   cross: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  quote: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5H4.5z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
@@ -176,7 +177,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=24">
+<link rel="stylesheet" href="/styles.css?v=25">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -411,11 +412,12 @@ ${teachers.length ? `
           <h3>${h(teacher.name)}</h3>
           ${teacher.role ? `<p class="teacher-role">${h(teacher.role)}</p>` : ''}
           ${teacher.about ? `<p class="muted">${h(teacher.about)}</p>` : ''}
-          ${teacher.accountId ? `
           <div class="teacher-actions">
+            ${teacher.accountId ? `
             <a class="btn btn-small btn-accent" href="${ctx.user ? `/schedule/${teacher.accountId}` : `/register?next=${encodeURIComponent(`/schedule/${teacher.accountId}`)}`}">${T('trial.button')}</a>
-            <a class="btn btn-small btn-ghost teacher-slots" href="/schedule/${teacher.accountId}">${icon.clock} ${T('schedule.button')}</a>
-          </div>` : ''}
+            <a class="btn btn-small btn-ghost teacher-slots" href="/schedule/${teacher.accountId}">${icon.clock} ${T('schedule.button')}</a>` : ''}
+            <a class="btn btn-small btn-ghost teacher-reviews" href="/teachers/${teacher.id}/reviews">${icon.quote} ${T('teacherReviews.button')}${teacher.reviewCount ? ` <span class="count-badge">${teacher.reviewCount}</span>` : ''}</a>
+          </div>
         </article>`).join('')}
     </div>
   </div>
@@ -432,7 +434,7 @@ ${reviews.length ? `
       ${reviews.map((r) => `
         <figure class="review">
           <blockquote>${h(r.text)}</blockquote>
-          <figcaption>— ${h(r.name)}</figcaption>
+          <figcaption>— ${h(r.name)}${r.teacher_name ? `<span class="review-teacher">${h(T('teacherReviews.about', { name: r.teacher_name }))}</span>` : ''}</figcaption>
         </figure>`).join('')}
     </div>
   </div>
@@ -946,6 +948,41 @@ function account(ctx, { error }) {
 
 // ---------- Оферта й політика конфіденційності ----------
 
+// ---------- Відгуки про викладача ----------
+
+function teacherReviews(ctx, { teacher, reviews }) {
+  const T = (key, vars) => t(ctx.lang, key, vars);
+  const book = teacher.accountId ? (ctx.user ? `/schedule/${teacher.accountId}` : `/register?next=${encodeURIComponent(`/schedule/${teacher.accountId}`)}`) : '/#pricing';
+  const body = `
+<section class="dash">
+  <div class="container container-narrow">
+    <p><a class="back-link" href="/#teachers">${icon.back} ${T('teacherReviews.back')}</a></p>
+    <div class="teacher-head">
+      ${teacher.photo
+        ? `<img class="avatar avatar-photo" src="${h(teacher.photo)}" alt="${h(teacher.name)}" width="96" height="96">`
+        : `<div class="avatar">${h(teacher.name[0])}</div>`}
+      <div>
+        <p class="eyebrow">${T('reviews.eyebrow')}</p>
+        <h1>${h(teacher.name)}</h1>
+        ${teacher.role ? `<p class="teacher-role">${h(teacher.role)}</p>` : ''}
+      </div>
+    </div>
+    ${reviews.length ? `
+    <div class="reviews reviews-list">
+      ${reviews.map((r) => `
+        <figure class="review">
+          <blockquote>${h(r.text)}</blockquote>
+          <figcaption>— ${h(r.name)}</figcaption>
+        </figure>`).join('')}
+    </div>` : `<div class="panel center"><p class="muted">${T('teacherReviews.empty')}</p></div>`}
+    <div class="teacher-actions">
+      <a class="btn btn-accent" href="${book}">${T(teacher.accountId ? 'trial.button' : 'teacherReviews.prices')}</a>
+    </div>
+  </div>
+</section>`;
+  return layout(ctx, { title: T('teacherReviews.title', { name: teacher.name }), body, bodyClass: 'page-app' });
+}
+
 function legalPage(ctx, { html, title }) {
   const note = t(ctx.lang, 'legal.enNote');
   const body = `
@@ -1210,9 +1247,9 @@ function adminTeachers(ctx, { teachers, accounts = [], counts, error }) {
   return adminLayout(ctx, 'teachers', { title: T('admin.teachers.title'), content, counts, error });
 }
 
-function adminReviews(ctx, { reviews, counts }) {
+function adminReviews(ctx, { reviews, teachers, counts }) {
   const { lang } = ctx;
-  const T = (key) => t(lang, key);
+  const T = (key, vars) => t(lang, key, vars);
   const content = `
     <p class="admin-hint">${T('admin.reviews.hint')}</p>
     <div class="admin-cards">
@@ -1220,12 +1257,17 @@ function adminReviews(ctx, { reviews, counts }) {
         <div class="panel admin-card">
           <blockquote class="review-text">${h(r.text)}</blockquote>
           <p><b>— ${h(r.name)}</b></p>
+          <p class="muted">${r.teacher_name ? h(T('teacherReviews.about', { name: r.teacher_name })) : T('admin.reviews.school')}</p>
           ${del(`/admin/reviews/${r.id}/delete`, lang)}
         </div>`).join('')}
       <div class="panel admin-card admin-card-new">
         <h2 class="panel-title">${T('admin.reviews.add')}</h2>
         <form method="post" action="/admin/reviews" class="form">
           <label>${T('admin.reviews.name')}<input name="name" required maxlength="80" placeholder="${h(T('admin.reviews.nameHint'))}"></label>
+          <label>${T('admin.reviews.teacher')}<select name="teacher">
+            ${teachers.map((tc) => `<option value="${tc.id}">${h(tc.name)}</option>`).join('')}
+            <option value="">${T('admin.reviews.school')}</option>
+          </select></label>
           <label>${T('admin.reviews.text')}<textarea name="text" required rows="4" maxlength="800"></textarea></label>
           <button class="btn btn-dark">${T('admin.reviews.add')}</button>
         </form>
@@ -1513,7 +1555,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts }) {
 }
 
 module.exports = {
-  home, thanks, authPage, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
+  home, thanks, authPage, teacherReviews, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
   adminOverview, adminRequests, adminOrders, adminStudents, adminTeachers, adminReviews, adminSettings,
   teacherHome, adminSchedule, schedulePage, payContact, verifyPhone, trialContact,
   LEVEL_CODES, productName,
