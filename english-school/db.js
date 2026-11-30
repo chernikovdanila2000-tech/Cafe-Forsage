@@ -108,6 +108,9 @@ addColumn('users', 'teacher_id', 'INTEGER');
 // Картка викладача на сайті може бути пов'язана з його акаунтом — тоді учні бачать фото й опис, коли обирають викладача.
 addColumn('teachers', 'user_id', 'INTEGER');
 addColumn('reviews', 'teacher_id', 'INTEGER');
+// Відгуки, які учні пишуть самі, чекають перевірки адміністратором (status = 'pending').
+addColumn('reviews', 'user_id', 'INTEGER');
+addColumn('reviews', 'status', "TEXT NOT NULL DEFAULT 'published'");
 
 // Таблиці чату більше не потрібні.
 db.exec('DROP TABLE IF EXISTS chat_reads; DROP TABLE IF EXISTS messages;');
@@ -525,17 +528,35 @@ const phoneCodes = {
 
 // teacher_id — картка викладача (teachers.id); порожньо — відгук про школу загалом.
 const reviews = {
+  // Для адмінки: усі, спершу ті, що чекають перевірки.
   all() {
-    return db.prepare('SELECT r.*, t.name AS teacher_name FROM reviews r LEFT JOIN teachers t ON t.id = r.teacher_id ORDER BY r.id DESC').all();
+    return db.prepare(`SELECT r.*, t.name AS teacher_name, u.email AS user_email FROM reviews r
+      LEFT JOIN teachers t ON t.id = r.teacher_id LEFT JOIN users u ON u.id = r.user_id
+      ORDER BY r.status = 'pending' DESC, r.id DESC`).all();
+  },
+  published() {
+    return this.all().filter((r) => r.status === 'published');
   },
   ofTeacher(teacherId) {
-    return db.prepare('SELECT * FROM reviews WHERE teacher_id = ? ORDER BY id DESC').all(teacherId);
+    return db.prepare("SELECT * FROM reviews WHERE teacher_id = ? AND status = 'published' ORDER BY id DESC").all(teacherId);
   },
   counts() {
-    return new Map(db.prepare('SELECT teacher_id, COUNT(*) AS n FROM reviews WHERE teacher_id IS NOT NULL GROUP BY teacher_id').all().map((r) => [r.teacher_id, r.n]));
+    return new Map(db.prepare("SELECT teacher_id, COUNT(*) AS n FROM reviews WHERE teacher_id IS NOT NULL AND status = 'published' GROUP BY teacher_id").all().map((r) => [r.teacher_id, r.n]));
   },
-  create({ name, text, teacherId }) {
-    db.prepare('INSERT INTO reviews (name, text, teacher_id) VALUES (?, ?, ?)').run(name, text, teacherId || null);
+  pendingCount() {
+    return db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE status = 'pending'").get().n;
+  },
+  pendingOf(userId, teacherId) {
+    return db.prepare("SELECT * FROM reviews WHERE user_id = ? AND teacher_id = ? AND status = 'pending'").get(userId, teacherId);
+  },
+  recentBy(userId) {
+    return db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE user_id = ? AND created_at > datetime('now', '-1 day')").get(userId).n;
+  },
+  create({ name, text, teacherId, userId = null, status = 'published' }) {
+    db.prepare('INSERT INTO reviews (name, text, teacher_id, user_id, status) VALUES (?, ?, ?, ?, ?)').run(name, text, teacherId || null, userId, status);
+  },
+  publish(id) {
+    db.prepare("UPDATE reviews SET status = 'published' WHERE id = ?").run(id);
   },
   remove(id) {
     db.prepare('DELETE FROM reviews WHERE id = ?').run(id);

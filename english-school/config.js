@@ -28,6 +28,7 @@ const EDITABLE = {
   // Конверсії Google Ads: значення send_to з тегу події, напр. AW-123456789/AbCdEfGh.
   adsPurchase: ['ADS_PURCHASE', 'AW-18601497022/Rrn1CNS5tsIdEL6j8aVF'],
   adsLead: ['ADS_LEAD', ''],
+  adventPrice: ['ADVENT_PRICE', '99'],
   tgBotToken: ['TELEGRAM_BOT_TOKEN', ''],
   tgChatId: ['TELEGRAM_CHAT_ID', ''],
   smsToken: ['SMS_TOKEN', ''],
@@ -79,6 +80,7 @@ const config = {
   get googleTagId() { return value('googleTagId'); },
   get adsPurchase() { return value('adsPurchase'); },
   get adsLead() { return value('adsLead'); },
+  get adventPrice() { return value('adventPrice') || '99'; },
   get siteUrl() { return value('siteUrl').replace(/\/+$/, ''); },
 
   get lessonPrice() { return number('lessonPrice', 1, 100000); },

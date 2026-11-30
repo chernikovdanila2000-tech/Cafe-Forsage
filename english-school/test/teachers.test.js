@@ -150,3 +150,36 @@ test('відгуки про викладача: кнопка під картко
   assert.match((await stranger.request('/')).text, new RegExp(`/teachers/${first}/reviews">[\\s\\S]*?count-badge">1<`));
   assert.equal((await stranger.request('/teachers/9999/reviews')).status, 404);
 });
+
+test('учень сам пише відгук; на сайті він з’являється після перевірки', async () => {
+  const card = Number((await stranger.request('/')).text.match(/href="\/teachers\/(\d+)\/reviews"/)[1]);
+  const guest = makeBrowser(site.base);
+  assert.match(plain((await guest.request(`/teachers/${card}/reviews`)).text), /увійдіть у свій акаунт/);
+  assert.match((await guest.request(`/teachers/${card}/reviews`, { method: 'POST', form: { text: 'Дуже класні уроки, дякую!' } })).location, /^\/login/);
+
+  const short = await stranger.request(`/teachers/${card}/reviews`, { method: 'POST', form: { name: 'Чужий', text: 'ок' } });
+  assert.match(short.location, /msg=review_short/);
+  const sent = await stranger.request(`/teachers/${card}/reviews`, { method: 'POST', form: { name: 'Андрій, 14 років', text: 'Уроки цікаві, нарешті не боюся говорити.' } });
+  assert.match(sent.location, /msg=review_sent/);
+  assert.doesNotMatch(plain((await guest.request(`/teachers/${card}/reviews`)).text), /нарешті не боюся/, 'до перевірки не видно');
+  assert.match(plain((await stranger.request(`/teachers/${card}/reviews`)).text), /відгук отримано/);
+  assert.match((await stranger.request(`/teachers/${card}/reviews`, { method: 'POST', form: { text: 'Ще один відгук від мене.' } })).location, /msg=review_wait/);
+
+  const adminPage = (await admin.request('/admin/reviews')).text;
+  assert.match(plain(adminPage), /Чекає перевірки/);
+  const id = adminPage.match(/\/admin\/reviews\/(\d+)\/publish/)[1];
+  await admin.request(`/admin/reviews/${id}/publish`, { method: 'POST' });
+  assert.match(plain((await guest.request(`/teachers/${card}/reviews`)).text), /нарешті не боюся говорити\. — Андрій, 14 років/);
+});
+
+test('«Пробний урок безкоштовно»: реєстрація, потім одразу сторінка запису', async () => {
+  const guest = makeBrowser(site.base);
+  const home = (await guest.request('/')).text;
+  assert.doesNotMatch(home, /action="\/request"/, 'форми заявки більше немає');
+  assert.match(home, /href="\/trial"/);
+  assert.equal((await guest.request('/trial')).location, `/register?next=${encodeURIComponent('/trial?msg=registered')}`);
+  const reg = await guest.request('/register', { method: 'POST', form: { name: 'Новий Гість', email: 'guest-trial@test.ua', phone: '+380501112244', password: 'secret123', agree: '1', next: '/trial?msg=registered' } });
+  assert.equal(reg.location, '/trial?msg=registered');
+  const go = (await guest.request('/trial?msg=registered')).location;
+  assert.match(go, /^\/(schedule\/\d+\?msg=registered|dashboard\?msg=registered#trial-book)$/);
+});

@@ -133,7 +133,7 @@ function ctx(req) {
     origin: `${req.protocol}://${req.get('host')}`,
     path: req.path,
     hasTeachers: db.teachers.all().length > 0,
-    hasReviews: db.reviews.all().length > 0,
+    hasReviews: db.reviews.published().length > 0,
   };
 }
 
@@ -245,14 +245,43 @@ function teacherCards() {
 }
 
 app.get('/', (req, res) => {
-  res.send(views.home(ctx(req), { teachers: teacherCards(), reviews: db.reviews.all() }));
+  res.send(views.home(ctx(req), { teachers: teacherCards(), reviews: db.reviews.published() }));
+});
+
+app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
+
+// «Пробний урок безкоштовно»: гість → реєстрація → сюди ж → сторінка запису на пробний.
+app.get('/trial', (req, res) => {
+  if (!req.user) return res.redirect(`/register?next=${encodeURIComponent('/trial?msg=registered')}`);
+  if (req.user.is_admin || req.user.is_teacher) return res.redirect(req.user.is_admin ? '/admin' : '/teacher');
+  const msg = req.query.msg === 'registered' ? '?msg=registered' : '';
+  const open = db.teachers.forChoice().filter((a) => Object.keys(db.schedule.get(a.id)).length > 0);
+  const mine = open.find((a) => a.id === req.user.teacher_id);
+  const only = mine || (open.length === 1 ? open[0] : null);
+  res.redirect(only ? `/schedule/${only.id}${msg}` : `/dashboard${msg}#trial-book`);
 });
 
 // Відгуки про конкретного викладача.
 app.get('/teachers/:id/reviews', (req, res) => {
   const card = teacherCards().find((c) => c.id === Number(req.params.id));
   if (!card) return notFound(req, res);
-  res.send(views.teacherReviews(ctx(req), { teacher: card, reviews: db.reviews.ofTeacher(card.id) }));
+  const pending = req.user ? db.reviews.pendingOf(req.user.id, card.id) : null;
+  res.send(views.teacherReviews(ctx(req), { teacher: card, reviews: db.reviews.ofTeacher(card.id), pending }));
+});
+
+// Учень сам пише відгук; на сайті він з'явиться після перевірки адміністратором.
+app.post('/teachers/:id/reviews', requireUser, (req, res) => {
+  const card = db.teachers.get(Number(req.params.id));
+  if (!card) return notFound(req, res);
+  const back = (msg) => res.redirect(`/teachers/${card.id}/reviews?msg=${msg}#write`);
+  const name = field(req.body.name, 80) || req.user.name;
+  const text = field(req.body.text, 800);
+  if (!text || text.length < 10) return back('review_short');
+  if (db.reviews.pendingOf(req.user.id, card.id) || db.reviews.recentBy(req.user.id) >= 3) return back('review_wait');
+  db.reviews.create({ name, text, teacherId: card.id, userId: req.user.id, status: 'pending' });
+  const esc = (x) => String(x).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  notify.send([`📝 <b>Новий відгук про ${esc(card.name)}</b> — чекає перевірки`, `${esc(name)}: «${esc(text.slice(0, 300))}»`, 'Опублікувати: адмін-панель → Відгуки']);
+  back('review_sent');
 });
 
 // Вільний час викладача: видно всім; записатися може учень з оплаченими заняттями.
@@ -755,6 +784,7 @@ function adminCounts() {
   return {
     requests: db.requests.all().filter((r) => r.status === 'new').length,
     orders: db.orders.all().filter((o) => o.status === 'pending').length,
+    reviews: db.reviews.pendingCount(),
   };
 }
 
@@ -958,6 +988,11 @@ admin.post('/reviews', (req, res) => {
   res.redirect('/admin/reviews?msg=admin.saved');
 });
 
+admin.post('/reviews/:id/publish', (req, res) => {
+  db.reviews.publish(Number(req.params.id));
+  res.redirect('/admin/reviews?msg=admin.saved');
+});
+
 admin.post('/reviews/:id/delete', (req, res) => {
   db.reviews.remove(Number(req.params.id));
   res.redirect('/admin/reviews?msg=admin.deleted');
@@ -990,6 +1025,7 @@ const SETTINGS_RULES = {
   metaPixelId: (v) => !v || /^\d{6,20}$/.test(v),
   gaId: (v) => !v || /^G-[A-Z0-9]{4,20}$/i.test(v),
   googleTagId: (v) => !v || /^(GTM|GT|AW|G)-[A-Z0-9]{4,20}$/i.test(v),
+  adventPrice: (v) => !v || (/^\d{1,5}$/.test(v) && Number(v) > 0),
   adsPurchase: (v) => !v || ADS_SEND_TO.test(v),
   adsLead: (v) => !v || ADS_SEND_TO.test(v),
   tgBotToken: (v) => !v || /^\d{5,15}:[\w-]{20,}$/.test(v),

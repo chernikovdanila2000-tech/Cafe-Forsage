@@ -348,3 +348,15 @@ test('абонементи на 4, 12 і 16 занять: ціни, оплата
   await b.request(`/pay/demo/${orderId}`, { method: 'POST' });
   assert.match((await b.request('/dashboard')).text, /balance-num">16</);
 });
+
+test('адвент-календар: сторінка, ціна з налаштувань, кнопки', async () => {
+  const page = await browser().request('/advent');
+  assert.equal(page.status, 200);
+  const text = plain(page.text);
+  assert.match(text, /Новорічний адвент-календар англійської/);
+  assert.match(text, /для учнів Inkwell Academy — безкоштовно/);
+  assert.match(text, /\d+ грн за один календар/);
+  assert.match(page.text, /https:\/\/t\.me\/\w+\?text=%D0%90%D0%94/);
+  assert.match(page.text, /claude\.ai\/artifact\/SjSbRtcYChRKM8kxZiHd1a/);
+  assert.match(page.text, /claude\.ai\/artifact\/Nab622fLGZw3uYBJspmU2V/);
+});

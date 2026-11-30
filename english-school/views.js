@@ -24,6 +24,7 @@ const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
   booked: 'success', booked_trial: 'success', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
+  review_sent: 'success', review_short: 'error', review_wait: 'info',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
@@ -183,7 +184,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=25">
+<link rel="stylesheet" href="/styles.css?v=26">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -204,11 +205,12 @@ ${analytics(events)}
       ${hasTeachers ? `<a href="${anchor('teachers')}">${T('nav.teachers')}</a>` : ''}
       ${hasReviews ? `<a href="${anchor('reviews')}">${T('nav.reviews')}</a>` : ''}
       <a href="${anchor('faq')}">${T('nav.faq')}</a>
+      ${adventLive() ? `<a href="/advent" class="nav-advent">🎄 ${T('nav.advent')}</a>` : ''}
       ${user
         ? `${user.is_admin ? `<a href="/admin">${T('nav.admin')}</a>` : ''}
            <a class="btn btn-small btn-dark" href="${user.is_teacher ? '/teacher' : '/dashboard'}">${icon.user} ${T(user.is_teacher ? 'nav.teacher' : 'nav.cabinet')}</a>`
         : `<a href="/login">${T('nav.login')}</a>
-           <a class="btn btn-small btn-dark" href="${anchor('trial')}">${T('nav.consult')}</a>`}
+           <a class="btn btn-small btn-dark" href="/trial">${T('nav.consult')}</a>`}
     </nav>
   </div>
 </header>
@@ -226,7 +228,7 @@ ${body}
     </div>
     <div class="footer-links">
       <a href="/#pricing">${T('nav.pricing')}</a>
-      <a href="/#trial">${T('nav.consult')}</a>
+      <a href="/trial">${T('nav.consult')}</a>
       <a href="/dashboard">${T('nav.cabinet')}</a>
       <a href="/offer">${T('footer.offer')}</a>
       <a href="/privacy">${T('footer.privacy')}</a>
@@ -263,7 +265,7 @@ function home(ctx, { teachers, reviews }) {
       <div class="hero-actions">
         ${user
           ? `<a class="btn btn-dark" href="/dashboard">${T('hero.cabinet')} ${icon.arrow}</a>`
-          : `<a class="btn btn-dark" href="#trial">${T('hero.cta')} ${icon.arrow}</a>`}
+          : `<a class="btn btn-dark" href="/trial">${T('hero.cta')} ${icon.arrow}</a>`}
         <a class="btn btn-ghost" href="#pricing">${T('hero.pricing')}</a>
       </div>
       <ul class="hero-points">
@@ -362,7 +364,7 @@ function home(ctx, { teachers, reviews }) {
           <li>${icon.check} ${T('pricing.trial.f2')}</li>
           <li>${icon.check} ${T('pricing.trial.f3')}</li>
         </ul>
-        <a class="btn btn-ghost" href="${ctx.hasTeachers ? '#teachers' : '#trial'}">${T('pricing.trial.cta')}</a>
+        <a class="btn btn-ghost" href="/trial">${T('pricing.trial.cta')}</a>
       </article>
       <article class="price-card">
         <h3>${T('pricing.single.title')}</h3>
@@ -401,6 +403,14 @@ function home(ctx, { teachers, reviews }) {
     <p class="legal-note">${T('pricing.legal')}</p>
   </div>
 </section>
+
+${adventLive() ? `
+<section class="advent-banner">
+  <div class="container advent-banner-inner">
+    <div><p class="eyebrow">🎄 ${T('advent.eyebrow')}</p><h2>${T('advent.title')}</h2><p class="muted">${T('advent.text', { price: config.adventPrice })}</p></div>
+    <a class="btn btn-accent" href="/advent">${T('advent.cta')} ${icon.arrow}</a>
+  </div>
+</section>` : ''}
 
 ${teachers.length ? `
 <section class="section" id="teachers">
@@ -466,14 +476,13 @@ ${reviews.length ? `
       <p>${T('cta.text')}</p>
       ${contactLinks('cta-contacts')}
     </div>
-    <form class="cta-form" method="post" action="/request">
-      <label>${T('cta.name')}<input name="name" required maxlength="80" autocomplete="name"></label>
-      <label>${T('cta.contact')}<input name="contact" required maxlength="120" autocomplete="tel" inputmode="tel" placeholder="+380"></label>
-      <label>${T('cta.goal')} <span class="optional">${T('form.optional')}</span><textarea name="message" rows="2" maxlength="1000" placeholder="${h(T('cta.goalHint'))}"></textarea></label>
-      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
-      <button class="btn btn-light" type="submit">${T('cta.submit')}</button>
-      <p class="form-note">${T('cta.privacy')}</p>
-    </form>
+    <div class="cta-form cta-steps">
+      <ol>
+        ${[1, 2, 3].map((n) => `<li><span class="cta-step-num">${n}</span><span>${T(`cta.step${n}`, { min: config.trialMinutes })}</span></li>`).join('')}
+      </ol>
+      <a class="btn btn-light btn-block" href="/trial">${T('cta.submit')} ${icon.arrow}</a>
+      <p class="form-note">${T('cta.stepsNote')}</p>
+    </div>
   </div>
 </section>`;
   return layout(ctx, { body });
@@ -639,6 +648,8 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
       </div>
     </div>` : ''}
 
+    ${adventLive() ? `
+    <a class="panel advent-dash" href="/advent"><span aria-hidden="true">🎄</span><span><b>${T('advent.dashTitle')}</b><br><span class="muted small">${T('advent.dashText')}</span></span></a>` : ''}
     ${trial && !upcoming.length && (!teacher || !hasSchedule) ? `
     <div class="panel booking booking-trial-panel" id="trial-book">
       <h2 class="panel-title">🎁 ${T('trial.panelTitle', { min: config.trialMinutes })}</h2>
@@ -956,7 +967,7 @@ function account(ctx, { error }) {
 
 // ---------- Відгуки про викладача ----------
 
-function teacherReviews(ctx, { teacher, reviews }) {
+function teacherReviews(ctx, { teacher, reviews, pending }) {
   const T = (key, vars) => t(ctx.lang, key, vars);
   const book = teacher.accountId ? (ctx.user ? `/schedule/${teacher.accountId}` : `/register?next=${encodeURIComponent(`/schedule/${teacher.accountId}`)}`) : '/#pricing';
   const body = `
@@ -981,12 +992,203 @@ function teacherReviews(ctx, { teacher, reviews }) {
           <figcaption>— ${h(r.name)}</figcaption>
         </figure>`).join('')}
     </div>` : `<div class="panel center"><p class="muted">${T('teacherReviews.empty')}</p></div>`}
+    <div class="panel review-write" id="write">
+      <h2 class="panel-title">${T('teacherReviews.writeTitle', { name: teacher.name })}</h2>
+      ${!ctx.user
+        ? `<p class="muted small">${T('teacherReviews.loginFirst')}</p>
+           <div class="hero-actions"><a class="btn btn-dark btn-small" href="/login?next=${encodeURIComponent(`/teachers/${teacher.id}/reviews#write`)}">${T('nav.login')}</a><a class="btn btn-ghost btn-small" href="/register?next=${encodeURIComponent(`/teachers/${teacher.id}/reviews#write`)}">${T('auth.toRegister')}</a></div>`
+        : pending
+          ? `<p class="muted small">${T('teacherReviews.pending')}</p><blockquote class="review-text">${h(pending.text)}</blockquote>`
+          : `<form method="post" action="/teachers/${teacher.id}/reviews" class="form">
+              <label>${T('teacherReviews.yourName')}<input name="name" required maxlength="80" value="${h(ctx.user.name)}"><span class="muted small">${T('teacherReviews.nameHint')}</span></label>
+              <label>${T('teacherReviews.yourText')}<textarea name="text" required minlength="10" rows="4" maxlength="800" placeholder="${h(T('teacherReviews.textHint'))}"></textarea></label>
+              <button class="btn btn-dark">${T('teacherReviews.send')}</button>
+              <p class="muted small">${T('teacherReviews.moderation')}</p>
+            </form>`}
+    </div>
     <div class="teacher-actions">
       <a class="btn btn-accent" href="${book}">${T(teacher.accountId ? 'trial.button' : 'teacherReviews.prices')}</a>
     </div>
   </div>
 </section>`;
   return layout(ctx, { title: T('teacherReviews.title', { name: teacher.name }), body, bodyClass: 'page-app' });
+}
+
+// ---------- Адвент-календар (сезонна сторінка) ----------
+
+const ADVENT = {
+  adults: 'https://claude.ai/artifact/SjSbRtcYChRKM8kxZiHd1a',
+  kids: 'https://claude.ai/artifact/Nab622fLGZw3uYBJspmU2V',
+};
+// Банер і посилання в меню видно до кінця акції (31 грудня 2026 за Києвом).
+const adventLive = () => new Date() < new Date('2027-01-01T00:00:00+02:00');
+
+function advent(ctx) {
+  const tg = String(config.telegram || '@Inkwell_sch').replace(/^@/, '');
+  const ig = String(config.instagram || 'inkwell.school').replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
+  const price = config.adventPrice;
+  const tgHref = `https://t.me/${encodeURIComponent(tg)}?text=${encodeURIComponent('АДВЕНТ')}`;
+  const igHref = `https://instagram.com/${encodeURIComponent(ig)}`;
+  const games = [
+    ['☃️', 'Врятуй сніговика', 'вгадай слово по літерах'],
+    ['❄️', 'Лови сніжинки', 'гра на швидкість'],
+    ['🔐', 'Сейф Санти', 'розгадай код і відкрий сейф'],
+    ['🎄', 'Прикрась ялинку', 'за кожну правильну відповідь — нова іграшка'],
+    ['🧠', 'Гра на пам’ять', 'знайди пари'],
+    ['🎡', 'Колесо питань', 'крути й відповідай'],
+    ['🎧', 'Послухай і обери', 'тренуємо слух'],
+    ['🧩', 'Склади слово чи речення', 'з розсипаних частин'],
+    ['✅', 'True or False', 'правда чи ні?'],
+    ['🎬', 'Вгадай фільм', 'за емодзі'],
+  ];
+  const steps = [
+    ['Отримай код доступу', 'Учням Inkwell його дає викладач, інші отримують особистий код після оплати.'],
+    ['Відкрий календар з телефона чи ноутбука', 'Нічого встановлювати чи реєструватися не треба. Код вводиться один раз.'],
+    ['Щоранку о 8:00 — новий подарунок', 'За Києвом. Пропустив(-ла) день? Він нікуди не зникне — можна наздогнати.'],
+    ['Грай і виконуй завдання', 'Один день займає 5–10 хвилин.'],
+    ['Надсилай відповідь викладачу', 'Однією кнопкою в Telegram або Viber — разом із результатами ігор.'],
+    ['Збирай прогрес', 'Шкала заповнюється автоматично, а 31 грудня тебе чекає фінальний подарунок і розіграш.'],
+  ];
+  const faq = [
+    ['Для якого рівня календар?', 'Дорослий — для A2–B2, дитячий — для початківців: там картинки й озвучені слова.'],
+    ['Скільки часу це займає?', '5–10 хвилин на день.'],
+    ['Що буде, якщо я пропущу день?', 'Нічого страшного: відкриті віконця нікуди не зникають, їх можна пройти пізніше.'],
+    ['Треба щось встановлювати?', 'Ні. Календар відкривається за посиланням у браузері телефона чи ноутбука.'],
+    ['Я відкрив(-ла) календар на іншому телефоні, і прогрес зник. Чому?', 'Прогрес зберігається в браузері на пристрої. Проходь календар з одного телефона чи ноутбука.'],
+    ['Я не вчуся в Inkwell. Можна взяти участь?', `Так! Доступ коштує ${price} грн — напиши нам у Telegram @${tg} або Instagram ${ig}. Участь у розіграші також відкрита для всіх, хто пройде календар.`],
+    ['Чи можна приєднатися після 3 грудня?', 'Так, у будь-який день до 31 грудня. Усі вже відкриті віконця будуть доступні одразу.'],
+    ['Кому надсилаються мої відповіді?', 'Викладачу Inkwell Academy в Telegram або Viber — ти сам(-а) обираєш зручний месенджер.'],
+  ];
+  const buy = `<a class="btn btn-accent" href="${tgHref}" target="_blank" rel="noopener">Отримати доступ ${icon.arrow}</a>`;
+  const body = `
+<article lang="uk">
+<section class="advent-hero">
+  <div class="container advent-hero-inner">
+    <p class="eyebrow">🎄 3–31 грудня</p>
+    <h1>Новорічний адвент-календар англійської</h1>
+    <p class="lead">29 подарунків з 3 по 31 грудня. Щоранку о 8:00 відкривається нове віконце з грою, квізом чи аудіо — 5–10 хвилин на день, щоб англійська росла, поки всі готуються до свят.</p>
+    <ul class="advent-points">
+      <li>🎁 29 інтерактивних завдань: ігри, квізи, аудіо, розмовна практика</li>
+      <li>👨‍👩‍👧 Окремий календар для дорослих і для дітей</li>
+      <li>🍬 Розіграш 3 боксів солодощів серед тих, хто пройде всі віконця</li>
+    </ul>
+    <div class="advent-buy">
+      ${buy}
+      <p class="advent-price"><b>${price} грн</b> · для учнів Inkwell Academy — <b>безкоштовно</b></p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Що всередині</p>
+      <h2>Кожен день — новий подарунок</h2>
+      <p class="muted">Гра й коротке завдання, а в кожному віконці ще й цікавий факт про те, як святкують в англомовних країнах.</p>
+    </div>
+    <div class="advent-games">
+      ${games.map(([e, n, d]) => `<div class="advent-game"><span class="advent-emoji" aria-hidden="true">${e}</span><b>${n}</b><span class="muted small">${d}</span></div>`).join('')}
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">Два календарі</p><h2>Для дорослих і для дітей</h2></div>
+    <div class="advent-two">
+      <div class="panel advent-card">
+        <h3>Для дорослих</h3>
+        <dl>
+          <dt>Рівень</dt><dd>A2–B2</dd>
+          <dt>Теми</dt><dd>ідіоми, фразові дієслова, вимова, small talk, типові помилки, лист собі в 2027 рік</dd>
+          <dt>Формат</dt><dd>ігри + коротке письмове завдання</dd>
+          <dt>В кінці</dt><dd>сертифікат з ім’ям</dd>
+        </dl>
+        <a class="btn btn-ghost btn-small" href="${ADVENT.adults}" target="_blank" rel="noopener">Відкрити календар (є код)</a>
+      </div>
+      <div class="panel advent-card">
+        <h3>Для дітей</h3>
+        <dl>
+          <dt>Рівень</dt><dd>початковий</dd>
+          <dt>Теми</dt><dd>кольори, числа, тварини, їжа, родина, лист Санті</dd>
+          <dt>Формат</dt><dd>картинки, озвучені слова, прості ігри; писати необов’язково</dd>
+          <dt>В кінці</dt><dd>диплом з ім’ям дитини</dd>
+        </dl>
+        <a class="btn btn-ghost btn-small" href="${ADVENT.kids}" target="_blank" rel="noopener">Відкрити календар (є код)</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">Як це працює</p><h2>6 простих кроків</h2></div>
+    <ol class="advent-steps">
+      ${steps.map(([b, d], i) => `<li><span class="cta-step-num">${i + 1}</span><div><b>${b}</b><p class="muted small">${d}</p></div></li>`).join('')}
+    </ol>
+    <p class="advent-note">💡 Прогрес зберігається в браузері, тому відкривай календар щоразу на тому самому пристрої.</p>
+  </div>
+</section>
+
+<section class="section section-tint" id="price">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">Ціна й доступ</p><h2>Як отримати код</h2></div>
+    <div class="advent-two">
+      <div class="panel advent-card">
+        <h3>Учні Inkwell Academy</h3>
+        <p class="price">безкоштовно</p>
+        <p class="muted">Код дає ваш викладач — просто попросіть на уроці або в месенджері.</p>
+      </div>
+      <div class="panel advent-card">
+        <h3>Усі інші</h3>
+        <p class="price">${price} грн <small>за один календар</small></p>
+        <p class="muted">Напиши нам у Telegram <b>@${h(tg)}</b> або в Instagram <b>${h(ig)}</b> слово <b>«АДВЕНТ»</b> і вкажи, який календар потрібен — для дорослих чи для дитини. Ми надішлемо реквізити, а після оплати — посилання й особистий код.</p>
+        <div class="hero-actions">
+          <a class="btn btn-accent btn-small" href="${tgHref}" target="_blank" rel="noopener">Написати в Telegram</a>
+          <a class="btn btn-ghost btn-small" href="${igHref}" target="_blank" rel="noopener">Instagram</a>
+        </div>
+      </div>
+    </div>
+    <p class="advent-note">Один код — для однієї людини. Хочеш обидва календарі (для себе і для дитини) — напиши, надішлемо два коди.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container container-narrow">
+    <div class="section-head"><p class="eyebrow">Розіграш і подарунки</p><h2>3 бокси солодощів 🍬</h2>
+      <p class="muted">Серед усіх, хто пройде календар, оберемо 3 переможців і надішлемо їм бокси солодощів. Доставка по всій Україні.</p></div>
+    <div class="advent-two">
+      <div class="panel advent-card">
+        <h3>Умови участі</h3>
+        <ol class="advent-list">
+          <li>Пройди всі віконця з 3 по 30 грудня (пропущені можна наздогнати).</li>
+          <li>31 грудня відкрий останній подарунок, впиши місто для доставки і натисни «Забрати приз».</li>
+          <li>Переможців оберемо випадково й опублікуємо результати в Instagram ${h(ig)}.</li>
+        </ol>
+      </div>
+      <div class="panel advent-card">
+        <h3>Кожен, хто дійшов до кінця, отримує</h3>
+        <ul class="advent-list">
+          <li>🎓 сертифікат (для дітей — диплом) з ім’ям</li>
+          <li>🔮 новорічне передбачення на 2027 рік</li>
+          <li>🎁 безкоштовний урок англійської в Inkwell Academy у січні 2027</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint">
+  <div class="container container-narrow">
+    <div class="section-head"><p class="eyebrow">Питання</p><h2>Часті запитання</h2></div>
+    <div class="faq">
+      ${faq.map(([q, a]) => `<details><summary>${h(q)}</summary><p>${h(a)}</p></details>`).join('')}
+    </div>
+    <div class="advent-buy center">${buy}</div>
+  </div>
+</section>
+</article>`;
+  return layout(ctx, { title: 'Новорічний адвент-календар англійської', body });
 }
 
 function legalPage(ctx, { html, title }) {
@@ -1260,11 +1462,15 @@ function adminReviews(ctx, { reviews, teachers, counts }) {
     <p class="admin-hint">${T('admin.reviews.hint')}</p>
     <div class="admin-cards">
       ${reviews.map((r) => `
-        <div class="panel admin-card">
+        <div class="panel admin-card${r.status === 'pending' ? ' admin-card-pending' : ''}">
+          ${r.status === 'pending' ? `<p><span class="tag tag-accent">${T('admin.reviews.pending')}</span></p>` : ''}
           <blockquote class="review-text">${h(r.text)}</blockquote>
-          <p><b>— ${h(r.name)}</b></p>
+          <p><b>— ${h(r.name)}</b>${r.user_email ? ` <span class="muted small">· ${h(r.user_email)}</span>` : ''}</p>
           <p class="muted">${r.teacher_name ? h(T('teacherReviews.about', { name: r.teacher_name })) : T('admin.reviews.school')}</p>
-          ${del(`/admin/reviews/${r.id}/delete`, lang)}
+          <div class="admin-card-actions">
+            ${r.status === 'pending' ? `<form method="post" action="/admin/reviews/${r.id}/publish"><button class="btn btn-small btn-dark">${T('admin.reviews.publish')}</button></form>` : ''}
+            ${del(`/admin/reviews/${r.id}/delete`, lang)}
+          </div>
         </div>`).join('')}
       <div class="panel admin-card admin-card-new">
         <h2 class="panel-title">${T('admin.reviews.add')}</h2>
@@ -1347,6 +1553,9 @@ function adminSettings(ctx, { values, counts, notice, error }) {
             ${field('metaPixelId', { hint: 'admin.settings.metaPixelIdHint', placeholder: '123456789012345' })}
             ${field('gaId', { hint: 'admin.settings.gaIdHint', placeholder: 'G-XXXXXXXXXX' })}
             ${field('googleTagId', { hint: 'admin.settings.googleTagIdHint', placeholder: 'GTM-XXXXXXX' })}
+          </div>
+          <div class="form-2">
+            ${field('adventPrice', { hint: 'admin.settings.adventPriceHint', placeholder: '99' })}
           </div>
           <div class="form-2">
             ${field('adsPurchase', { hint: 'admin.settings.adsPurchaseHint', placeholder: 'AW-123456789/AbCdEfGhIj' })}
@@ -1461,7 +1670,7 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
     </div>
   </div>
 </section>`;
-  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app', events: ctx.msg === 'booked_trial' ? [{ name: 'Lead' }] : [] });
+  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app', events: ctx.msg === 'booked_trial' ? [{ name: 'Lead' }] : ctx.msg === 'registered' ? [{ name: 'CompleteRegistration' }] : [] });
 }
 
 function bookingsTable(list, lang, { showTeacher }) {
@@ -1565,7 +1774,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts }) {
 }
 
 module.exports = {
-  home, thanks, authPage, teacherReviews, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
+  home, thanks, authPage, teacherReviews, advent, adventLive, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
   adminOverview, adminRequests, adminOrders, adminStudents, adminTeachers, adminReviews, adminSettings,
   teacherHome, adminSchedule, schedulePage, payContact, verifyPhone, trialContact,
   LEVEL_CODES, productName,
