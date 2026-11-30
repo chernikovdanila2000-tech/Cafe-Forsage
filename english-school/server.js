@@ -976,6 +976,7 @@ const renderSettings = (req, res, { notice, error, values } = {}) => {
   }));
 };
 
+const ADS_SEND_TO = /^AW-\d{6,15}\/[\w-]{4,40}$/;
 const SETTINGS_RULES = {
   email: (v) => !v || isEmail(v),
   lessonPrice: (v) => /^\d{1,6}$/.test(v) && Number(v) > 0,
@@ -989,6 +990,8 @@ const SETTINGS_RULES = {
   metaPixelId: (v) => !v || /^\d{6,20}$/.test(v),
   gaId: (v) => !v || /^G-[A-Z0-9]{4,20}$/i.test(v),
   googleTagId: (v) => !v || /^(GTM|GT|AW|G)-[A-Z0-9]{4,20}$/i.test(v),
+  adsPurchase: (v) => !v || ADS_SEND_TO.test(v),
+  adsLead: (v) => !v || ADS_SEND_TO.test(v),
   tgBotToken: (v) => !v || /^\d{5,15}:[\w-]{20,}$/.test(v),
   smsToken: (v) => !v || /^\S{10,200}$/.test(v),
   smsSender: (v) => !v || /^[A-Za-z0-9 ._-]{2,11}$/.test(v),

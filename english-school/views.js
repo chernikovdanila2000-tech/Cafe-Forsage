@@ -108,10 +108,14 @@ function analytics(events = []) {
   const ga = /^G-[A-Z0-9]{4,20}$/i.test(config.gaId) ? config.gaId : '';
   // Тег Google (Google Ads): GTM-… вантажиться через gtm.js, AW-/GT-/G- — через gtag/js.
   const tag = /^(GTM|GT|AW|G)-[A-Z0-9]{4,20}$/i.test(config.googleTagId) ? config.googleTagId : '';
-  if (!pixel && !ga && !tag) return '';
+  // Конверсії Google Ads (send_to з тегу події): тег AW-… вантажиться сам, навіть якщо в GTM його немає.
+  const sendTo = (v) => (/^AW-\d{6,15}\/[\w-]{4,40}$/.test(v) ? v : '');
+  const adsTo = { Purchase: sendTo(config.adsPurchase), Lead: sendTo(config.adsLead) };
+  const aw = Object.values(adsTo).filter(Boolean).map((v) => v.split('/')[0]);
+  if (!pixel && !ga && !tag && !aw.length) return '';
   const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
   let out = '';
-  const ids = [...new Set([tag, ga].filter(Boolean))];
+  const ids = [...new Set([tag, ga, ...aw].filter(Boolean))];
   if (ids.length) {
     out += ids.map((id) => (/^GTM-/i.test(id)
       ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${id}"></script>`
@@ -121,6 +125,8 @@ function analytics(events = []) {
   ids.filter((id) => !/^GTM-/i.test(id)).map((id) => `gtag('config',${json(id)});`).join('')
 }${
   events.map((e) => `gtag('event',${json(GA_EVENTS[e.name] || e.name)},${json(e.value ? { value: e.value, currency: 'UAH' } : {})});`).join('')
+}${
+  events.filter((e) => adsTo[e.name]).map((e) => `gtag('event','conversion',${json({ send_to: adsTo[e.name], ...(e.value ? { value: e.value, currency: 'UAH' } : {}), ...(e.id ? { transaction_id: String(e.id) } : {}) })});`).join('')
 }</script>`;
   }
   if (pixel) {
@@ -608,7 +614,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
   if (msg === 'booked_trial') events.push({ name: 'Lead' });
   if (msg === 'paid' || msg === 'payment_pending') {
     const last = orders[0];
-    events.push({ name: 'Purchase', value: last ? last.amount : single.price });
+    events.push({ name: 'Purchase', value: last ? last.amount : single.price, id: last ? last.id : null });
   }
 
   const body = `
@@ -1341,6 +1347,10 @@ function adminSettings(ctx, { values, counts, notice, error }) {
             ${field('metaPixelId', { hint: 'admin.settings.metaPixelIdHint', placeholder: '123456789012345' })}
             ${field('gaId', { hint: 'admin.settings.gaIdHint', placeholder: 'G-XXXXXXXXXX' })}
             ${field('googleTagId', { hint: 'admin.settings.googleTagIdHint', placeholder: 'GTM-XXXXXXX' })}
+          </div>
+          <div class="form-2">
+            ${field('adsPurchase', { hint: 'admin.settings.adsPurchaseHint', placeholder: 'AW-123456789/AbCdEfGhIj' })}
+            ${field('adsLead', { hint: 'admin.settings.adsLeadHint', placeholder: 'AW-123456789/KlMnOpQrSt' })}
           </div>
         </div>
       </div>

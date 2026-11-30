@@ -25,6 +25,9 @@ const EDITABLE = {
   metaPixelId: ['META_PIXEL_ID', ''],
   gaId: ['GA_MEASUREMENT_ID', ''],
   googleTagId: ['GOOGLE_TAG_ID', 'GTM-5LL24D4F'], // тег Google Ads / Google tag
+  // Конверсії Google Ads: значення send_to з тегу події, напр. AW-123456789/AbCdEfGh.
+  adsPurchase: ['ADS_PURCHASE', ''],
+  adsLead: ['ADS_LEAD', ''],
   tgBotToken: ['TELEGRAM_BOT_TOKEN', ''],
   tgChatId: ['TELEGRAM_CHAT_ID', ''],
   smsToken: ['SMS_TOKEN', ''],
@@ -74,6 +77,8 @@ const config = {
   get metaPixelId() { return value('metaPixelId'); },
   get gaId() { return value('gaId'); },
   get googleTagId() { return value('googleTagId'); },
+  get adsPurchase() { return value('adsPurchase'); },
+  get adsLead() { return value('adsLead'); },
   get siteUrl() { return value('siteUrl').replace(/\/+$/, ''); },
 
   get lessonPrice() { return number('lessonPrice', 1, 100000); },

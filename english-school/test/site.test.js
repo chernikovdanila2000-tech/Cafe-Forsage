@@ -184,7 +184,7 @@ test('адмін: налаштування, перевірка полів, ці�
     lessonPrice: '500', packageLessons: '8', packagePrice: '2550',
     paymentUrl: '', paymentDetails: 'IBAN UA00 0000 0000 0000 0000 0000 0000 0\nФОП Тест',
     legalSeller: 'ФОП Тестовий Тест Тестович', legalTaxId: '1234567890', legalAddress: 'м. Київ',
-    siteUrl: 'https://inkwell.academy/', metaPixelId: '123456789012345', gaId: 'G-TEST1234', tgBotToken: '123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ_abc',
+    siteUrl: 'https://inkwell.academy/', metaPixelId: '123456789012345', gaId: 'G-TEST1234', adsPurchase: 'AW-1234567890/PurchLabel_1', adsLead: 'AW-1234567890/LeadLabel-2', tgBotToken: '123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ_abc',
   };
   const ok = await adminBrowser.request('/admin/settings', { method: 'POST', form });
   assert.equal(ok.location, '/admin/settings?msg=admin.saved');
@@ -199,6 +199,12 @@ test('адмін: налаштування, перевірка полів, ці�
   assert.match(home.text, /googletagmanager\.com\/gtag\/js\?id=G-TEST1234/);
   assert.match(home.text, /googletagmanager\.com\/gtm\.js\?id=GTM-5LL24D4F/, 'тег Google Ads за замовчуванням');
   assert.equal((home.text.match(/function gtag/g) || []).length, 1, 'gtag оголошено один раз');
+  assert.match(home.text, /gtag\/js\?id=AW-1234567890/, 'тег Google Ads із конверсій');
+  assert.doesNotMatch(home.text, /'conversion'/, 'на головній конверсії немає');
+  const thanks = (await browser().request('/thanks')).text;
+  assert.match(thanks, /gtag\('event','conversion',\{"send_to":"AW-1234567890\/LeadLabel-2"\}\)/);
+  const badAds = await adminBrowser.request('/admin/settings', { method: 'POST', form: { ...form, adsPurchase: 'AW-123 label' } });
+  assert.notEqual(badAds.location, '/admin/settings?msg=admin.saved');
   assert.match(home.text, /https:\/\/t\.me\/inkwell_academy/);
   assert.match(home.text, /https:\/\/instagram\.com\/inkwell\.academy/);
   assert.match(home.text, /og:image" content="https:\/\/inkwell\.academy\/og\.png"/);
