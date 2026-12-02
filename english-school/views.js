@@ -1000,7 +1000,7 @@ function teacherReviews(ctx, { teacher, reviews, pending }) {
         : pending
           ? `<p class="muted small">${T('teacherReviews.pending')}</p><blockquote class="review-text">${h(pending.text)}</blockquote>`
           : `<form method="post" action="/teachers/${teacher.id}/reviews" class="form">
-              <label>${T('teacherReviews.yourName')}<input name="name" required maxlength="80" value="${h(ctx.user.name)}"><span class="muted small">${T('teacherReviews.nameHint')}</span></label>
+              <label>${T('teacherReviews.yourName')}<input name="name" required maxlength="80" value="${h(ctx.user.name)}"></label>
               <label>${T('teacherReviews.yourText')}<textarea name="text" required minlength="10" rows="4" maxlength="800" placeholder="${h(T('teacherReviews.textHint'))}"></textarea></label>
               <button class="btn btn-dark">${T('teacherReviews.send')}</button>
               <p class="muted small">${T('teacherReviews.moderation')}</p>
