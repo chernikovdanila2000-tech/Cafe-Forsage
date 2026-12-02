@@ -184,7 +184,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=26">
+<link rel="stylesheet" href="/styles.css?v=27">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -205,7 +205,7 @@ ${analytics(events)}
       ${hasTeachers ? `<a href="${anchor('teachers')}">${T('nav.teachers')}</a>` : ''}
       ${hasReviews ? `<a href="${anchor('reviews')}">${T('nav.reviews')}</a>` : ''}
       <a href="${anchor('faq')}">${T('nav.faq')}</a>
-      ${adventLive() ? `<a href="/advent" class="nav-advent">🎄 ${T('nav.advent')}</a>` : ''}
+      ${adventLive() ? `<a href="/advent">${T('nav.advent')}</a>` : ''}
       ${user
         ? `${user.is_admin ? `<a href="/admin">${T('nav.admin')}</a>` : ''}
            <a class="btn btn-small btn-dark" href="${user.is_teacher ? '/teacher' : '/dashboard'}">${icon.user} ${T(user.is_teacher ? 'nav.teacher' : 'nav.cabinet')}</a>`
