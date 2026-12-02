@@ -27,7 +27,7 @@ const EDITABLE = {
   googleTagId: ['GOOGLE_TAG_ID', 'GTM-5LL24D4F'], // тег Google Ads / Google tag
   // Конверсії Google Ads: значення send_to з тегу події, напр. AW-123456789/AbCdEfGh.
   adsPurchase: ['ADS_PURCHASE', 'AW-18601497022/Rrn1CNS5tsIdEL6j8aVF'],
-  adsLead: ['ADS_LEAD', ''],
+  adsLead: ['ADS_LEAD', 'AW-18601497022/rfIACP_kz8MdEL6j8aVF'],
   adventPrice: ['ADVENT_PRICE', '99'],
   tgBotToken: ['TELEGRAM_BOT_TOKEN', ''],
   tgChatId: ['TELEGRAM_CHAT_ID', ''],
