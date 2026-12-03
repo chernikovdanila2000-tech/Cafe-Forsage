@@ -54,7 +54,7 @@ function grid(teacherId, viewerId) {
   for (const b of db.bookings.busy(teacherId, today, last)) {
     if (!byDate.has(b.date)) byDate.set(b.date, new Map());
     const cells = byDate.get(b.date);
-    for (let m = toMin(b.time); m < toMin(b.time) + minutesOf(b.kind); m += CELL) cells.set(m, b.student_id);
+    for (let m = toMin(b.time); m < toMin(b.time) + minutesOf(b.kind); m += CELL) cells.set(m, { student: b.student_id, start: m === toMin(b.time), trial: b.kind === 'trial' });
   }
   const days = [];
   for (let i = 0; i < DAYS_AHEAD; i++) {
@@ -62,12 +62,13 @@ function grid(teacherId, viewerId) {
     const open = new Set();
     for (const time of availability[weekday(date)] || []) { open.add(toMin(time)); open.add(toMin(time) + CELL); }
     const busy = byDate.get(date) || new Map();
+    // Показуємо: початок кожного запису (як «зайнято») і вільні початки — щогодини або одразу після запису.
     const starts = [...open].sort((x, y) => x - y)
-      .filter((m) => m % 60 === 0 || (busy.has(m - CELL) && !busy.has(m)));
+      .filter((m) => (busy.has(m) ? busy.get(m).start : m % 60 === 0 || busy.has(m - CELL)));
     const times = starts
       .map((m) => {
         const time = toTime(m);
-        if (busy.has(m)) return { time, status: viewerId && busy.get(m) === viewerId ? 'mine' : 'taken' };
+        if (busy.has(m)) return { time, status: viewerId && busy.get(m).student === viewerId ? 'mine' : 'taken', short: busy.get(m).trial };
         return { time, status: open.has(m + CELL) && !busy.has(m + CELL) ? 'free' : 'short' };
       })
       .filter((slot) => `${date} ${slot.time}` >= current)

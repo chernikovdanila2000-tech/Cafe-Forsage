@@ -812,11 +812,20 @@ ul.advent-list { list-style: none; padding-left: 0; }
 .party:has(input[name="people"][value="1"]:checked) .party-names { display: none; }
 form[data-party] .checkout-total { margin-bottom: 8px; }
 
-/* Запис: вибір формату заняття */
-.fmt-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
-.fmt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1.5px solid var(--line); border-radius: 999px; cursor: pointer; font-size: .9rem; }
-.fmt-chip input { accent-color: var(--accent); }
-.fmt-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+/* Запис: вибір формату заняття — рівний перемикач на три кнопки */
+.fmt-pick { margin-bottom: 18px; }
+.fmt-pick > .small { display: block; margin-bottom: 8px; }
+.fmt-pick-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 5px; background: var(--tint); border-radius: 16px; }
+.fmt-chip { position: relative; display: block; cursor: pointer; margin: 0; }
+.fmt-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.fmt-chip > span { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 64px; padding: 8px 4px; border-radius: 12px; text-align: center; line-height: 1.25; color: var(--ink-soft); transition: background .15s, box-shadow .15s; }
+.fmt-chip-ico { font-size: 1.2rem; line-height: 1; }
+.fmt-chip b { font-size: .86rem; font-weight: 700; }
+.fmt-chip small { font-size: .72rem; color: var(--muted); }
+.fmt-chip input:checked + span { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.fmt-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.slot-short small { font-size: .7rem; font-weight: 700; color: var(--accent-dark); }
+.slot-view.slot-short { border-style: dashed; color: var(--muted); }
 .form .party-opt input, .form .people-opt input { width: auto; padding: 0; border: 0; box-shadow: none; }
 .party-names .optional { font-weight: 400; color: var(--muted); }
 .form label.party-names { display: block; }
@@ -833,3 +842,4 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .tg-connect a { font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
 .tg-dash { align-items: center; }
 .tg-dash .btn { margin-left: auto; flex: none; }
+.slot small { white-space: nowrap; }

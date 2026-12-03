@@ -225,7 +225,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=30">
+<link rel="stylesheet" href="/styles.css?v=32">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -612,7 +612,9 @@ function formatPick(formats, lang, any = false, trial = false) {
   return `
       <div class="fmt-pick">
         <span class="small"><b>${t(lang, trial ? 'book.formatPickTrial' : 'book.formatPick')}</b></span>
-        ${avail.map((f) => `<label class="fmt-chip"><input type="radio" name="format" value="${f}"${f === first ? ' checked' : ''}> ${FORMAT_ICON[f]} ${formatLabel(f, lang)}${formats && formats[f] > 0 ? ` <small>· ${formats[f]}</small>` : ''}</label>`).join('')}
+        <div class="fmt-pick-opts">
+        ${avail.map((f) => `<label class="fmt-chip"><input type="radio" name="format" value="${f}"${f === first ? ' checked' : ''}><span><span class="fmt-chip-ico" aria-hidden="true">${FORMAT_ICON[f]}</span><b>${formatLabel(f, lang)}</b>${formats && formats[f] > 0 ? `<small>${t(lang, 'book.paidLeft', { n: formats[f] })}</small>` : ''}</span></label>`).join('')}
+        </div>
       </div>`;
 }
 
@@ -622,11 +624,12 @@ function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, for
   const multi = bookable && max > 1;
   const T = (key) => t(lang, key);
   const chip = (date, s) => {
-    if (s.status === 'taken') return `<span class="slot slot-taken" title="${h(T('slot.taken'))}">${s.time} <small>${T('slot.taken')}</small></span>`;
-    if (s.status === 'mine') return `<span class="slot slot-mine">${s.time} <small>${T('slot.mine')}</small></span>`;
+    if (s.status === 'taken') return `<span class="slot slot-taken" title="${h(T('slot.taken'))}">${s.time} <small>${T('slot.taken')}${s.short ? ` · ${config.trialMinutes} ${t(lang, 'unit.min')}` : ''}</small></span>`;
+    if (s.status === 'mine') return `<span class="slot slot-mine">${s.time} <small>${T('slot.mine')}${s.short ? ` · ${config.trialMinutes} ${t(lang, 'unit.min')}` : ''}</small></span>`;
     // Лише 30 хв — підходить тільки для пробного уроку.
     if (s.status === 'short') {
-      if (!(bookable && trial)) return '';
+      // Не пробний — показуємо, що тут лише 30 хв (для пробного), але записатися не можна.
+      if (!(bookable && trial)) return `<span class="slot slot-view slot-short" title="${h(T('slot.shortHint'))}">${s.time} <small>${config.trialMinutes} ${t(lang, 'unit.min')} · ${T('slot.forTrial')}</small></span>`;
       const label = `${s.time} <small>${config.trialMinutes} ${t(lang, 'unit.min')}</small>`;
       if (multi) return `<label class="slot slot-pick slot-short" title="${h(T('slot.shortHint'))}"><input type="checkbox" name="slot" value="${date}|${s.time}" data-when="${h(`${capital(dayLabel(date, lang))}, ${s.time}`)}"> ${label}</label>`;
       return `<button class="slot slot-trial slot-short" name="slot" value="${date}|${s.time}" title="${h(T('slot.shortHint'))}">${label}</button>`;
