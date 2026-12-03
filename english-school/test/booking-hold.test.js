@@ -59,7 +59,7 @@ test('4 години одразу: перша — пробний, решта —
   const r = await student.request('/book', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   assert.match(r.location, /booked_trial_more/);
   await new Promise((res) => setTimeout(res, 200));
-  assert.ok(site.telegram.messages.some((m) => m.includes('пробний урок') && m.includes('(не оплачено)') && m.includes('Очікують оплати: 3')));
+  assert.ok(site.telegram.messages.some((m) => m.includes('пробний урок') && m.includes('(не оплачено)') && /Заявка на оплату № \d+: Разове заняття × 3, 1050 ₴/.test(m)), 'заявка на оплату приходить одразу, учню нічого надсилати не треба');
 
   const after = (await student.request('/dashboard')).text;
   // Пробним стає найраніший обраний час, навіть якщо його відмітили не першим.
@@ -72,19 +72,24 @@ test('4 години одразу: перша — пробний, решта —
   assert.match(plain((await teacher.request('/teacher')).text), /очікує оплати/, 'викладач бачить, що заняття ще не оплачене');
 });
 
-test('заявка на оплату заброньованих занять', async () => {
-  const page = (await student.request('/pay/single?qty=3')).text;
-  assert.match(plain(page), /Разове заняття × 3/);
-  assert.match(plain(page), /До сплати 1\s?050 ₴/);
+test('заявка на оплату оновлюється при скасуванні й закривається оплатою', async () => {
+  const orders = plain((await admin.request('/admin/orders')).text);
+  assert.match(orders, /Разове заняття × 3/);
+  // Учень скасовує одну бронь — заявка зменшується до двох занять.
+  const dash = (await student.request('/dashboard')).text;
+  const cancelId = [...dash.matchAll(/\/bookings\/(\d+)\/cancel/g)].map((m) => m[1]).at(-1);
   site.telegram.messages.length = 0;
-  const order = plain((await checkout(student, 'single', { contact_method: 'telegram', contact_value: '@andriy', qty: '3' })).text);
-  assert.match(order, /3 заняття/);
-  assert.match(order, /До сплати 1\s?050 ₴/);
+  await student.request(`/bookings/${cancelId}/cancel`, { method: 'POST' });
   await new Promise((res) => setTimeout(res, 200));
-  assert.ok(site.telegram.messages.some((m) => m.includes('Разове заняття × 3') && m.includes('бронь без оплати')));
-  const id = order.match(/№ (\d+)/)[1];
+  assert.ok(site.telegram.messages.some((m) => m.includes('Запис скасовано') && /Заявка на оплату № \d+: Разове заняття × 2, 700 ₴/.test(m)));
+  const pending = (await admin.request('/admin/orders')).text;
+  assert.match(plain(pending), /Разове заняття × 2/);
+  assert.doesNotMatch(plain(pending), /Разове заняття × 3/);
+  // Адмін підтверджує оплату — бронь стає оплаченими заняттями.
+  const id = pending.match(/\/admin\/orders\/(\d+)\/confirm/)[1];
   await admin.request(`/admin/orders/${id}/confirm`, { method: 'POST' });
-  const dash = plain((await student.request('/dashboard')).text);
-  assert.doesNotMatch(dash, /очікує оплати/, 'після оплати бронь стає оплаченими заняттями');
-  assert.doesNotMatch(dash, /Заброньовано без оплати/);
+  const after = plain((await student.request('/dashboard')).text);
+  assert.doesNotMatch(after, /очікує оплати/);
+  assert.doesNotMatch(after, /Заброньовано без оплати/);
+  assert.match(after, /Можна забронювати ще 1 год/);
 });

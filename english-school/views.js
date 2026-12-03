@@ -685,25 +685,16 @@ function bookingNote(lang, { canBook = 0, maxPick = 0, trial, trialBooked, unpai
   return out;
 }
 
-// Заброньовані, але ще не оплачені заняття — кнопка «Надіслати заявку на оплату».
+// Заброньовані, але ще не оплачені заняття: заявку на оплату сайт уже надіслав адміністратору.
 function payRequest(upcoming, lang) {
-  const by = {};
-  upcoming.filter((b) => b.unpaid).forEach((b) => { (by[b.format || 'individual'] ||= []).push(b); });
-  return Object.entries(by).map(([f, list]) => {
-    const n = list.length;
-    const one = config.singleOf(f);
-    const pack = config.packagesOf(f).find((p) => p.base === 'pack4');
-    return `
+  const list = upcoming.filter((b) => b.unpaid);
+  if (!list.length) return '';
+  return `
       <div class="pay-request">
-        <p><b>⏳ ${t(lang, 'payreq.title', { n })}</b>${f !== 'individual' ? ` · ${FORMAT_ICON[f]} ${formatLabel(f, lang)}` : ''}</p>
+        <p><b>⏳ ${t(lang, 'payreq.title', { n: list.length })}</b></p>
         <p class="small muted">${list.map((b) => `${h(capital(dayLabel(b.date, lang)))} ${h(b.time)}`).join(' · ')}</p>
         <p class="small">${t(lang, 'payreq.text')}</p>
-        <div class="hero-actions">
-          <a class="btn btn-accent btn-small" href="/pay/${one.id}?qty=${n}">${t(lang, 'payreq.send')} · ${money(one.price * n, lang)}</a>
-          ${pack && n <= pack.lessons ? `<a class="btn btn-ghost btn-small" href="/pay/${pack.id}">${h(productName(pack.id, lang))} · ${money(pack.price, lang)}</a>` : ''}
-        </div>
       </div>`;
-  }).join('');
 }
 
 function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {

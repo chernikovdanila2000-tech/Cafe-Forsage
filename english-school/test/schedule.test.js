@@ -90,7 +90,7 @@ test('без оплати — один безкоштовний пробний �
   assert.match(plain(after), /Пробний урок безкоштовний — оплачувати його не треба/);
   assert.match(plain((await student.request(`/schedule/${ids.teacher}`)).text), /Він безкоштовний — нічого оплачувати не потрібно/);
   // Другий пробний не дають: наступні години — бронь без оплати (до 4 записів разом із пробним).
-  assert.match(plain(after), /Можна забронювати ще 3 год без оплати/);
+  assert.match(plain(after), /Можна забронювати ще 3 год/);
   assert.ok(slotsOf(after).length > 0);
   const again = await student.request('/book', { method: 'POST', form: { slot: free.at(-29) } });
   assert.match(again.location, /booked_unpaid/);
@@ -98,7 +98,7 @@ test('без оплати — один безкоштовний пробний �
   assert.match(plain(held), /Пробний · 30 хв/);
   assert.match(plain(held), /очікує оплати/);
   assert.match(plain(held), /Заброньовано без оплати: 1/);
-  assert.match(held, /href="\/pay\/single\?qty=1"/);
+  assert.match(plain(held), /Заявку на оплату вже надіслано/);
   // Скасовуємо бронь — далі тест перевіряє звичайні оплачені записи.
   const unpaidId = [...held.matchAll(/\/bookings\/(\d+)\/cancel/g)].map((m) => m[1]).at(-1);
   await student.request(`/bookings/${unpaidId}/cancel`, { method: 'POST' });
@@ -124,7 +124,7 @@ test('учень записується; час зникає для інших; 
   const after = (await student.request('/dashboard')).text;
   assert.match(plain(after), /Мої заняття/);
   assert.doesNotMatch(plain(after), /Можна записатися ще на занять/, 'оплачене заняття вже використано на запис');
-  assert.match(plain(after), /Можна забронювати ще 2 год без оплати/);
+  assert.match(plain(after), /Можна забронювати ще 2 год/);
 
   // Інший учень того ж викладача не бачить зайнятий час і не може його взяти.
   await other.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });

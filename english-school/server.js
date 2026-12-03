@@ -532,6 +532,27 @@ function unpaidIds(studentId, upcoming = db.bookings.upcoming({ from: slots.now(
   return ids;
 }
 
+// Тримає автоматичні заявки на оплату в актуальному стані: стільки разових занять, скільки записів не покрито оплатою.
+// Повертає змінені заявки — про них пишемо адміністратору в Telegram.
+function syncHoldOrders(studentId) {
+  const student = db.users.byId(studentId);
+  if (!student) return [];
+  const upcoming = db.bookings.upcoming({ from: slots.now(), studentId });
+  const unpaid = unpaidIds(studentId, upcoming);
+  const contact = student.contact_value ? `${t('uk', `messenger.${student.contact_method}`)}: ${student.contact_value}` : null;
+  const changed = [];
+  for (const f of config.FORMATS) {
+    const n = upcoming.filter((b) => unpaid.has(b.id) && (b.format || 'individual') === f).length;
+    const r = db.orders.syncHold(studentId, config.singleOf(f), n, contact, db.orders.lastParty(studentId, f));
+    if (r.changed) changed.push({ ...r, format: f });
+  }
+  return changed;
+}
+const holdLines = (changed) => changed.map((r) => (r.order
+  ? `🧾 Заявка на оплату № ${r.order.id}: ${views.orderName(r.order, 'uk')}, ${r.order.amount} ₴`
+  : `🧾 Заявку на оплату (${t('uk', `format.${r.format}`)}) скасовано — неоплачених записів немає`))
+  .concat(changed.some((r) => r.order) && config.siteUrl ? [`Підтвердити оплату: ${config.siteUrl}/admin/orders`] : []);
+
 // Позначає неоплачені записи в будь-якому списку (кабінет викладача, адмінка).
 function withPayState(list) {
   const cache = new Map();
@@ -624,6 +645,7 @@ app.post('/book', requireUser, (req, res) => {
   if (!made.length) return back('booking_taken');
   if (teacherId !== user.teacher_id) db.users.assignTeacher(user.id, teacherId);
   const unpaid = unpaidIds(user.id);
+  const holds = syncHoldOrders(user.id);
   const b = made[0];
   const hasTrial = made.some((x) => x.kind === 'trial');
   const owed = made.filter((x) => unpaid.has(x.id)).length;
@@ -632,7 +654,7 @@ app.post('/book', requireUser, (req, res) => {
   const partyLine = lessonFormat && format !== 'individual' ? `Формат: ${views.formatParty(lessonFormat, 'uk')}` : null;
   const mark = (x) => (x.kind === 'trial' ? ' (пробний)' : unpaid.has(x.id) ? ' (не оплачено)' : '');
   notify.send([title, ...made.map((x) => `${bookingLine(x)}${mark(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine,
-    owed && `⏳ Очікують оплати: ${owed}. Учень може надіслати заявку на оплату з кабінету.`, contact && `Зв'язок: ${contact}`].filter(Boolean)
+    contact && `Зв'язок: ${contact}`, ...holdLines(holds)].filter(Boolean)
     .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
   if (made.length < picked.length) return back('booked_partly');
   if (hasTrial) return back(made.length > 1 ? 'booked_trial_more' : 'booked_trial');
@@ -650,8 +672,9 @@ app.post('/bookings/:id/cancel', requireUser, (req, res) => {
   if (!user.is_admin && !own && !teacherOwn) return notFound(req, res);
   if (own && !user.is_admin && !slots.canCancel(b)) return res.redirect('/dashboard?msg=booking_too_late#book');
   db.bookings.cancel(b.id);
+  const holds = syncHoldOrders(b.student_id);
   const who = own ? 'учень' : teacherOwn ? 'викладач' : 'адміністратор';
-  notify.send(['❌ <b>Запис скасовано</b>', `${bookingLine(b)} · ${b.teacher_name}`, `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, `Скасував: ${who}`]
+  notify.send(['❌ <b>Запис скасовано</b>', `${bookingLine(b)} · ${b.teacher_name}`, `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, `Скасував: ${who}`, ...holdLines(holds)]
     .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
   res.redirect(`${back}?msg=${user.is_admin ? 'admin.bookingCancelled' : user.is_teacher ? 'teacher.bookingCancelled' : 'booking_cancelled'}`);
 });
@@ -842,7 +865,7 @@ app.post('/orders/:id/cancel', requireUser, (req, res) => {
 app.post('/pay/demo/:orderId', requireUser, (req, res) => {
   const order = db.orders.byId(Number(req.params.orderId));
   if (!config.demoPayments || !order || order.user_id !== req.user.id) return notFound(req, res);
-  if (db.orders.markPaid(order.id)) notify.events.paid(order, req.user, views.orderName(order, 'uk'));
+  if (db.orders.markPaid(order.id)) { notify.events.paid(order, req.user, views.orderName(order, 'uk')); syncHoldOrders(order.user_id); }
   res.redirect('/dashboard?msg=paid');
 });
 
@@ -918,6 +941,7 @@ admin.post('/orders/:id/confirm', (req, res) => {
   const order = db.orders.byId(Number(req.params.id));
   if (order && db.orders.markPaid(order.id)) {
     notify.events.paid(order, db.users.byId(order.user_id), views.orderName(order, 'uk'));
+    syncHoldOrders(order.user_id);
   }
   res.redirect('/admin/orders?msg=admin.confirmed');
 });

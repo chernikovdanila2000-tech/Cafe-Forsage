@@ -144,6 +144,8 @@ addColumn('bookings', 'kind', "TEXT NOT NULL DEFAULT 'lesson'");
 addColumn('users', 'contact_method', 'TEXT');
 addColumn('users', 'contact_value', 'TEXT');
 addColumn('orders', 'contact', 'TEXT');
+// auto = 1 — заявку на оплату створив сайт сам, коли учень забронював час без оплати.
+addColumn('orders', 'auto', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bookings', 'contact', 'TEXT');
 // Формат заняття (individual | pair | group) і склад: скільки людей і чи є напарник (with | find).
 for (const table of ['orders', 'bookings']) {
@@ -314,6 +316,26 @@ const orders = {
     const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(userId, product.id, lessonCount, amount, contact, format, people, mode, names);
     return db.prepare('SELECT * FROM orders WHERE id = ?').get(result.lastInsertRowid);
+  },
+  // Автоматична заявка на оплату заброньованих занять: qty разових занять цього формату.
+  // qty = 0 — заявку скасовано. Повертає { order, changed, created }.
+  syncHold(userId, product, qty, contact = null, party = {}) {
+    const open = db.prepare("SELECT * FROM orders WHERE user_id = ? AND product = ? AND status = 'pending' AND auto = 1").get(userId, product.id);
+    if (!qty) {
+      if (open) db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?").run(open.id);
+      return { order: null, changed: Boolean(open), created: false };
+    }
+    const people = Math.max(Number(party.people) || 1, 1);
+    const amount = product.price * people * qty;
+    if (open) {
+      if (open.lessons === qty && open.amount === amount) return { order: open, changed: false, created: false };
+      db.prepare('UPDATE orders SET lessons = ?, amount = ?, people = ?, party_mode = ?, party_names = ?, contact = COALESCE(?, contact) WHERE id = ?')
+        .run(qty, amount, people, party.party_mode || party.mode || null, party.party_names || party.names || null, contact, open.id);
+      return { order: this.byId(open.id), changed: true, created: false };
+    }
+    const r = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
+      .run(userId, product.id, qty, amount, contact, product.format || 'individual', people, party.party_mode || party.mode || null, party.party_names || party.names || null);
+    return { order: this.byId(r.lastInsertRowid), changed: true, created: true };
   },
   // Склад останнього оплаченого замовлення цього формату (переноситься в записи на заняття).
   lastParty(userId, format) {
