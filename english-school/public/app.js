@@ -102,7 +102,7 @@ document.querySelectorAll('form[data-multi]').forEach((form) => {
     event.preventDefault();
     const picked = boxes.filter((b) => b.checked).map((b) => b.dataset.when);
     if (!picked.length) return;
-    if (await askConfirm({ title: form.dataset.confirmMany, list: picked, ok: form.dataset.confirmOk, icon: 'calendar' })) {
+    if (await askConfirm({ title: form.dataset.confirmMany, text: form.dataset.confirmText, list: picked, ok: form.dataset.confirmOk, icon: 'calendar' })) {
       form.dataset.confirmed = '1';
       form.requestSubmit ? form.requestSubmit() : form.submit();
     }

@@ -119,6 +119,8 @@ const config = {
   // Формати занять: індивідуально, у парі, у групі. Ціна парних і групових — з кожного учасника.
   FORMATS: ['individual', 'pair', 'group'],
   groupMax: 6,
+  // Скільки майбутніх записів учень може тримати одночасно без оплати (перший — безкоштовний пробний).
+  bookingMax: 4,
   get pairPrice() { return number('pairPrice', 1, 100000); },
   get groupPrice() { return number('groupPrice', 1, 100000); },
   formatPrice(format) {

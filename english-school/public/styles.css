@@ -821,3 +821,9 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .party-names .optional { font-weight: 400; color: var(--muted); }
 .form label.party-names { display: block; }
 .form label.party-names input { margin-top: 8px; }
+
+/* Бронь без оплати */
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.pay-request { border: 1px solid #ecd9b4; background: var(--warn-soft); border-radius: 14px; padding: 14px 18px; margin: 14px 0; }
+.pay-request p { margin: 0 0 6px; }
+.pay-request .hero-actions { margin-top: 10px; }

@@ -294,23 +294,25 @@ const sessions = {
 
 const orders = {
   // party: { people, mode, names } — для парних і групових занять; сума = ціна з людини × кількість людей.
-  create(userId, product, contact = null, party = {}) {
+  create(userId, product, contact = null, party = {}, qty = 1) {
     const format = product.format || 'individual';
     const people = Math.max(Number(party.people) || 1, 1);
     const mode = party.mode || null;
     const names = party.names || null;
-    const amount = product.price * people;
+    const n = Math.max(Math.round(Number(qty)) || 1, 1);
+    const amount = product.price * people * n;
+    const lessonCount = product.lessons * n;
     // Не плодимо однакові неоплачені замовлення: повертаємо вже відкрите.
     const open = db.prepare("SELECT * FROM orders WHERE user_id = ? AND product = ? AND status = 'pending'").get(userId, product.id);
     // Ціна, склад чи контакт могли змінитися — оновлюємо відкрите замовлення.
     if (open) {
-      const next = { ...open, amount, lessons: product.lessons, contact: contact || open.contact, format, people, party_mode: mode, party_names: names };
+      const next = { ...open, amount, lessons: lessonCount, contact: contact || open.contact, format, people, party_mode: mode, party_names: names };
       db.prepare('UPDATE orders SET amount = ?, lessons = ?, contact = ?, format = ?, people = ?, party_mode = ?, party_names = ? WHERE id = ?')
-        .run(next.amount, next.lessons, next.contact, format, people, mode, names, open.id);
+        .run(next.amount, lessonCount, next.contact, format, people, mode, names, open.id);
       return next;
     }
     const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(userId, product.id, product.lessons, amount, contact, format, people, mode, names);
+      .run(userId, product.id, lessonCount, amount, contact, format, people, mode, names);
     return db.prepare('SELECT * FROM orders WHERE id = ?').get(result.lastInsertRowid);
   },
   // Склад останнього оплаченого замовлення цього формату (переноситься в записи на заняття).

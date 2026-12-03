@@ -295,7 +295,7 @@ app.get('/schedule/:id', (req, res) => {
     hasSchedule: Object.keys(db.schedule.get(teacher.id)).length > 0,
     freeSlots: slots.grid(teacher.id, user && user.id),
     student,
-    ...(student ? (({ canBook, canByFormat, trial, trialBooked }) => ({ canBook, canByFormat, trial, trialBooked }))(bookingInfo(user)) : { canBook: 0, trial: false, trialBooked: null }),
+    ...(student ? (({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked }) => ({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked }))(bookingInfo(user)) : { canBook: 0, trial: false, trialBooked: null }),
     isMine: student && user.teacher_id === teacher.id,
   }));
 });
@@ -519,8 +519,33 @@ app.get('/dashboard', requireUser, (req, res) => {
 
 // Що потрібно кабінету учня для запису: його майбутні заняття, вільний час викладача й скільки ще можна записатися.
 // Пробний урок (безкоштовний) — лише для учня, у якого ще не було жодних занять, записів чи оплат.
+// Які майбутні записи ще не покриті оплатою: у кожному форматі — найпізніші понад оплачений залишок.
+// Щойно учень оплачує, ці записи автоматично стають оплаченими.
+function unpaidIds(studentId, upcoming = db.bookings.upcoming({ from: slots.now(), studentId })) {
+  const { byFormat } = db.lessons.balance(studentId);
+  const ids = new Set();
+  for (const f of config.FORMATS) {
+    const list = upcoming.filter((b) => b.kind !== 'trial' && (b.format || 'individual') === f);
+    const extra = Math.max(list.length - (byFormat[f] ? byFormat[f].left : 0), 0);
+    list.slice(list.length - extra).forEach((b) => ids.add(b.id));
+  }
+  return ids;
+}
+
+// Позначає неоплачені записи в будь-якому списку (кабінет викладача, адмінка).
+function withPayState(list) {
+  const cache = new Map();
+  return list.map((b) => {
+    if (b.kind === 'trial') return b;
+    if (!cache.has(b.student_id)) cache.set(b.student_id, unpaidIds(b.student_id));
+    return { ...b, unpaid: cache.get(b.student_id).has(b.id) };
+  });
+}
+
 function bookingInfo(user) {
-  const upcoming = db.bookings.upcoming({ from: slots.now(), studentId: user.id }).map((b) => ({ ...b, canCancel: slots.canCancel(b) }));
+  const list = db.bookings.upcoming({ from: slots.now(), studentId: user.id });
+  const unpaid = unpaidIds(user.id, list);
+  const upcoming = list.map((b) => ({ ...b, canCancel: slots.canCancel(b), unpaid: unpaid.has(b.id) }));
   // Скільки ще можна записатися окремо для кожного формату (оплачено − проведено − уже записано).
   const { byFormat } = db.lessons.balance(user.id);
   const canByFormat = {};
@@ -528,12 +553,18 @@ function bookingInfo(user) {
     canByFormat[f] = Math.max((byFormat[f] ? byFormat[f].left : 0) - upcoming.filter((b) => b.kind !== 'trial' && (b.format || 'individual') === f).length, 0);
   }
   const canBook = Object.values(canByFormat).reduce((a, b) => a + b, 0);
-  const trial = canBook <= 0 && !db.bookings.hadLessons(user.id);
+  // Перший запис нового учня — безкоштовний пробний урок.
+  const trial = !db.bookings.hadLessons(user.id);
+  // Без оплати можна тримати до config.bookingMax записів; оплачені заняття можна бронювати всі.
+  const room = Math.max(config.bookingMax - upcoming.length, 0);
+  const maxPick = Math.max(canBook, room);
+  const unpaidByFormat = {};
+  for (const f of config.FORMATS) unpaidByFormat[f] = upcoming.filter((b) => b.unpaid && (b.format || 'individual') === f).length;
   const hasSchedule = user.teacher_id ? Object.keys(db.schedule.get(user.teacher_id)).length > 0 : false;
   // Майбутній пробний урок — щоб пояснити, що платити за нього не треба.
   // (лише поки учень нічого не купував — інакше показуємо звичайну підказку про оплату).
   const trialBooked = db.lessons.balance(user.id).bought ? null : upcoming.find((b) => b.kind === 'trial') || null;
-  return { upcoming, canBook, canByFormat, trial, trialBooked, hasSchedule, freeSlots: user.teacher_id ? slots.grid(user.teacher_id, user.id) : [] };
+  return { upcoming, canBook, canByFormat, maxPick, unpaidByFormat, unpaidCount: unpaid.size, trial, trialBooked, hasSchedule, freeSlots: user.teacher_id ? slots.grid(user.teacher_id, user.id) : [] };
 }
 
 const bookingLine = (b) => `${b.date.split('-').reverse().join('.')} о ${b.time}`;
@@ -552,27 +583,25 @@ app.post('/book', requireUser, (req, res) => {
     .map((v) => v.split('|'))
     .filter(([date, time]) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && slots.HOURS.includes(time));
   if (!picked.length) return back('booking_taken');
+  picked.sort(([d1, t1], [d2, t2]) => `${d1} ${t1}`.localeCompare(`${d2} ${t2}`));
   const info = bookingInfo(user);
-  const kind = info.canBook > 0 ? 'lesson' : info.trial ? 'trial' : null;
-  if (!kind) return back('booking_no_lessons');
-  // Формат заняття: обраний учнем (якщо є оплачені заняття кількох форматів) або єдиний доступний.
-  const format = kind === 'trial' ? 'individual'
-    : [req.body.format, ...config.FORMATS].find((f) => config.FORMATS.includes(f) && info.canByFormat[f] > 0);
-  const party = kind === 'trial' ? {} : db.orders.lastParty(user.id, format);
-  const limit = kind === 'trial' ? 1 : info.canByFormat[format];
-  if (picked.length > limit) return back('booking_too_many');
-  // Пробний урок: спершу питаємо, де з учнем зв'язатися.
+  if (!info.maxPick) return back('booking_no_lessons');
+  if (picked.length > info.maxPick) return back('booking_too_many');
+  // Формат звичайних занять: обраний учнем або той, у якому є оплачені заняття, інакше — індивідуальний.
+  const format = config.FORMATS.includes(req.body.format) ? req.body.format
+    : config.FORMATS.find((f) => info.canByFormat[f] > 0) || 'individual';
+  const party = db.orders.lastParty(user.id, format);
+  // Найперший обраний час нового учня — безкоштовний пробний урок; спершу питаємо, де з учнем зв'язатися.
   let contact = null;
-  if (kind === 'trial') {
+  if (info.trial) {
     const method = String(req.body.contact_method || '');
     const value = field(req.body.contact_value, 100);
     if (!MESSENGERS.includes(method) || !value) {
-      const [date, time] = picked[0];
-      if (!slots.isFree(teacherId, date, time)) return back('booking_taken');
+      if (!picked.some(([date, time]) => slots.isFree(teacherId, date, time))) return back('booking_taken');
       const teacherName = (db.users.byId(teacherId) || {}).name || '';
       const asked = 'contact_method' in req.body || 'contact_value' in req.body;
       return res.status(asked ? 400 : 200).send(views.trialContact(ctx(req), {
-        slot: `${date}|${time}`, teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
+        slots: picked.map(([date, time]) => `${date}|${time}`), format, teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
         values: asked ? { method, value } : {}, error: asked ? t(req.lang, 'pay.contactRequired') : null,
         back: fromSchedule ? `/schedule/${teacherId}` : '/dashboard#book',
       }));
@@ -581,20 +610,33 @@ app.post('/book', requireUser, (req, res) => {
     contact = `${t('uk', `messenger.${method}`)}: ${value}`;
   }
   const made = [];
+  let trialLeft = info.trial;
   for (const [date, time] of picked) {
     if (!slots.isFree(teacherId, date, time)) continue;
-    const id = db.bookings.create({ teacherId, studentId: user.id, date, time, kind, contact, format, party });
-    if (id) made.push(db.bookings.byId(id));
+    const kind = trialLeft ? 'trial' : 'lesson';
+    const id = kind === 'trial'
+      ? db.bookings.create({ teacherId, studentId: user.id, date, time, kind, contact })
+      : db.bookings.create({ teacherId, studentId: user.id, date, time, kind, contact, format, party });
+    if (!id) continue;
+    trialLeft = false;
+    made.push(db.bookings.byId(id));
   }
   if (!made.length) return back('booking_taken');
   if (teacherId !== user.teacher_id) db.users.assignTeacher(user.id, teacherId);
+  const unpaid = unpaidIds(user.id);
   const b = made[0];
-  const title = kind === 'trial' ? `🎁 <b>Новий запис на пробний урок</b> (безкоштовно, ${config.trialMinutes} хв)` : `📅 <b>Новий запис на заняття</b>${made.length > 1 ? ` (${made.length})` : ''}`;
-  const partyLine = format && format !== 'individual' ? `Формат: ${views.formatParty(b, 'uk')}` : null;
-  notify.send([title, ...made.map((x) => `${bookingLine(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine, contact && `Зв'язок: ${contact}`].filter(Boolean)
+  const hasTrial = made.some((x) => x.kind === 'trial');
+  const owed = made.filter((x) => unpaid.has(x.id)).length;
+  const title = hasTrial ? `🎁 <b>Новий запис на пробний урок</b> (безкоштовно, ${config.trialMinutes} хв)` : `📅 <b>Новий запис на заняття</b>${made.length > 1 ? ` (${made.length})` : ''}`;
+  const lessonFormat = made.find((x) => x.kind !== 'trial');
+  const partyLine = lessonFormat && format !== 'individual' ? `Формат: ${views.formatParty(lessonFormat, 'uk')}` : null;
+  const mark = (x) => (x.kind === 'trial' ? ' (пробний)' : unpaid.has(x.id) ? ' (не оплачено)' : '');
+  notify.send([title, ...made.map((x) => `${bookingLine(x)}${mark(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine,
+    owed && `⏳ Очікують оплати: ${owed}. Учень може надіслати заявку на оплату з кабінету.`, contact && `Зв'язок: ${contact}`].filter(Boolean)
     .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
   if (made.length < picked.length) return back('booked_partly');
-  back(kind === 'trial' ? 'booked_trial' : made.length > 1 ? 'booked_many' : 'booked');
+  if (hasTrial) return back(made.length > 1 ? 'booked_trial_more' : 'booked_trial');
+  back(owed ? 'booked_unpaid' : made.length > 1 ? 'booked_many' : 'booked');
 });
 
 // Скасування: учень — не пізніше ніж за 24 год; викладач — свої записи; адміністратор — будь-які.
@@ -640,7 +682,7 @@ function requireTeacher(req, res, next) {
 app.get('/teacher', requireUser, requireTeacher, (req, res) => {
   res.send(views.teacherHome(ctx(req), {
     students: db.users.studentsOf(req.user.id),
-    upcoming: db.bookings.upcoming({ from: slots.now(), teacherId: req.user.id }),
+    upcoming: withPayState(db.bookings.upcoming({ from: slots.now(), teacherId: req.user.id })),
     availability: db.schedule.get(req.user.id),
     hours: slots.HOURS,
   }));
@@ -721,6 +763,9 @@ const MESSENGERS = ['telegram', 'viber', 'whatsapp', 'instagram', 'phone'];
 
 // Склад для парних і групових занять: у парі — «з напарником» (платить за двох) або «підберіть пару»;
 // у групі — скільки вас (1 — «додайте мене в групу»). Ціна — з кожного учасника.
+// Разові заняття можна оплатити одразу кількома (наприклад, усі заброньовані без оплати).
+const readQty = (product, value) => (product.base === 'single' ? Math.min(Math.max(Math.round(Number(value)) || 1, 1), 20) : 1);
+
 function readParty(product, body) {
   const names = field(body.party_names, 120) || null;
   if (product.format === 'pair') {
@@ -737,28 +782,29 @@ function readParty(product, body) {
 app.get('/pay/:product', requireUser, (req, res) => {
   const product = config.product(req.params.product);
   if (!product) return notFound(req, res);
-  res.send(views.payContact(ctx(req), { product, messengers: MESSENGERS }));
+  res.send(views.payContact(ctx(req), { product, messengers: MESSENGERS, qty: readQty(product, req.query.qty) }));
 });
 
 app.post('/pay/:product', requireUser, (req, res) => {
   const product = config.product(req.params.product);
   if (!product) return notFound(req, res);
   const party = readParty(product, req.body);
+  const qty = readQty(product, req.body.qty);
   const method = String(req.body.contact_method || '');
   const value = field(req.body.contact_value, 100);
   if (!MESSENGERS.includes(method) || !value) {
-    return res.status(400).send(views.payContact(ctx(req), { product, messengers: MESSENGERS, values: { method, value, party }, error: t(req.lang, 'pay.contactRequired') }));
+    return res.status(400).send(views.payContact(ctx(req), { product, messengers: MESSENGERS, values: { method, value, party }, qty, error: t(req.lang, 'pay.contactRequired') }));
   }
   db.users.setContact(req.user.id, method, value);
   const contact = `${t('uk', `messenger.${method}`)}: ${value}`;
   const existing = db.orders.forUser(req.user.id).find((o) => o.product === product.id && o.status === 'pending');
-  const order = db.orders.create(req.user.id, product, contact, party);
+  const order = db.orders.create(req.user.id, product, contact, party, qty);
   if (!existing) {
     const upcoming = db.bookings.upcoming({ from: slots.now(), studentId: req.user.id });
     const teacher = req.user.teacher_id ? db.users.byId(req.user.teacher_id) : null;
     notify.events.order(order, req.user, views.orderName(order, 'uk'), {
       teacher: teacher && teacher.name,
-      bookings: upcoming.map((b) => `${bookingLine(b)}${b.kind === 'trial' ? ' (пробний)' : ''}`),
+      bookings: withPayState(upcoming).map((b) => `${bookingLine(b)}${b.kind === 'trial' ? ' (пробний)' : b.unpaid ? ' (бронь без оплати)' : ''}`),
     });
   }
   res.redirect(`/checkout/${order.id}`);
@@ -905,7 +951,7 @@ admin.get('/students', (req, res) => renderStudents(req, res));
 
 admin.get('/schedule', (req, res) => {
   res.send(views.adminSchedule(ctx(req), {
-    upcoming: db.bookings.upcoming({ from: slots.now() }),
+    upcoming: withPayState(db.bookings.upcoming({ from: slots.now() })),
     teachers: db.users.teachers().map((x) => ({ ...x, availability: db.schedule.get(x.id) })),
     counts: adminCounts(),
   }));

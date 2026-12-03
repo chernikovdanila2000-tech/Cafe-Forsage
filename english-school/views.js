@@ -23,7 +23,7 @@ const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
-  booked: 'success', booked_trial: 'success', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
+  booked: 'success', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
   review_sent: 'success', review_short: 'error', review_wait: 'info',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
@@ -69,7 +69,11 @@ function partyText(o, lang) {
   return '';
 }
 const formatParty = (o, lang) => [formatLabel(o.format, lang), partyText(o, lang)].filter(Boolean).join(' · ');
-const orderName = (o, lang) => [productName(o.product, lang), partyText(o, lang)].filter(Boolean).join(' · ');
+const orderName = (o, lang) => {
+  const p = config.product(o.product);
+  const qty = p && p.base === 'single' && o.lessons > 1 ? ` × ${o.lessons}` : '';
+  return [productName(o.product, lang) + qty, partyText(o, lang)].filter(Boolean).join(' · ');
+};
 const formatBadge = (o, lang) => (o.format && o.format !== 'individual'
   ? `<span class="tag tag-format">${FORMAT_ICON[o.format]} ${h(formatParty(o, lang))}</span>` : '');
 const perLabel = (format, lang) => t(lang, format === 'individual' ? 'format.perLesson' : 'format.perPerson');
@@ -221,7 +225,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=28">
+<link rel="stylesheet" href="/styles.css?v=29">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -274,7 +278,7 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=11" defer></script>
+<script src="/app.js?v=12" defer></script>
 </body>
 </html>`;
 }
@@ -598,21 +602,24 @@ function forgot(ctx) {
 // ---------- Особистий кабінет ----------
 
 // Якщо оплачено заняття кількох форматів — учень обирає, на яке саме записується.
-function formatPick(formats, lang) {
-  const avail = config.FORMATS.filter((f) => formats && formats[f] > 0);
+// Без оплати (бронь) можна обрати будь-який формат; інакше — лише ті, де є оплачені заняття.
+function formatPick(formats, lang, any = false, trial = false) {
+  const paid = config.FORMATS.filter((f) => formats && formats[f] > 0);
+  const avail = any ? config.FORMATS : paid;
   if (avail.length === 1) return `<input type="hidden" name="format" value="${avail[0]}">`;
   if (avail.length < 2) return '';
+  const first = paid[0] || avail[0];
   return `
       <div class="fmt-pick">
-        <span class="small"><b>${t(lang, 'book.formatPick')}</b></span>
-        ${avail.map((f, i) => `<label class="fmt-chip"><input type="radio" name="format" value="${f}"${i ? '' : ' checked'}> ${FORMAT_ICON[f]} ${formatLabel(f, lang)} <small>· ${formats[f]}</small></label>`).join('')}
+        <span class="small"><b>${t(lang, trial ? 'book.formatPickTrial' : 'book.formatPick')}</b></span>
+        ${avail.map((f) => `<label class="fmt-chip"><input type="radio" name="format" value="${f}"${f === first ? ' checked' : ''}> ${FORMAT_ICON[f]} ${formatLabel(f, lang)}${formats && formats[f] > 0 ? ` <small>· ${formats[f]}</small>` : ''}</label>`).join('')}
       </div>`;
 }
 
 // Графік годин: вільні — кнопки запису (або просто перегляд), зайняті — червоні, свій запис — лавандовий.
-function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, formats = null }) {
-  // Кілька оплачених занять — можна відмітити кілька годин і записатися одним натисканням.
-  const multi = bookable && !trial && max > 1;
+function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, formats = null, anyFormat = false }) {
+  // Можна відмітити кілька годин і записатися одним натисканням (у нового учня перша — пробний урок).
+  const multi = bookable && max > 1;
   const T = (key) => t(lang, key);
   const chip = (date, s) => {
     if (s.status === 'taken') return `<span class="slot slot-taken" title="${h(T('slot.taken'))}">${s.time} <small>${T('slot.taken')}</small></span>`;
@@ -625,10 +632,10 @@ function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, for
     return bookable ? `<button class="slot${trial ? ' slot-trial' : ''}" name="slot" value="${date}|${s.time}" ${askAttrs}>${s.time}</button>` : `<span class="slot slot-view">${s.time}</span>`;
   };
   return `
-    <form method="post" action="/book" class="slots"${multi ? ` data-multi="${max}" data-confirm-many="${h(t(lang, 'book.confirmMany'))}" data-confirm-ok="${h(t(lang, 'confirm.book'))}"` : ''}>
-      ${multi ? `<p class="small slots-hint">${t(lang, 'book.multiHint', { n: max })}</p>` : ''}
+    <form method="post" action="/book" class="slots"${multi ? ` data-multi="${max}" data-confirm-many="${h(t(lang, 'book.confirmMany'))}"${trial ? ` data-confirm-text="${h(t(lang, 'book.confirmTrialFirst', { min: config.trialMinutes }))}"` : ''} data-confirm-ok="${h(t(lang, 'confirm.book'))}"` : ''}>
+      ${multi ? `<p class="small slots-hint">${t(lang, trial ? 'book.multiHintTrial' : 'book.multiHint', { n: max, min: config.trialMinutes })}</p>` : ''}
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${teacherId}">` : ''}
-      ${bookable && !trial ? formatPick(formats, lang) : ''}
+      ${bookable && (!trial || multi) ? formatPick(formats, lang, anyFormat, trial) : ''}
       ${days.map((d) => `
         <div class="slot-day">
           <span class="slot-date">${h(capital(dayLabel(d.date, lang)))}</span>
@@ -663,10 +670,43 @@ const trialNote = (lang) => `
   <div class="booking-note booking-trial">
     <p><b>${t(lang, 'trial.noteTitle', { min: config.trialMinutes })}</b></p>
     <p class="small">${t(lang, 'trial.about', { min: config.trialMinutes })}</p>
-    <p class="small">${t(lang, 'trial.pick')}</p>
+    <p class="small">${t(lang, 'trial.pick', { n: config.bookingMax })}</p>
   </div>`;
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
+const unpaidTag = (lang) => `<span class="tag tag-warn">⏳ ${t(lang, 'book.unpaid')}</span>`;
+
+// Що учень може зробити зараз: пробний, оплачені заняття, бронь без оплати.
+function bookingNote(lang, { canBook = 0, maxPick = 0, trial, trialBooked, unpaidCount = 0 }) {
+  if (trial) return trialNote(lang);
+  let out = trialBooked && !canBook ? trialBookedNote(trialBooked, lang) : '';
+  if (canBook > 0) out += `<p class="small"><b>${t(lang, 'book.left', { n: canBook })}</b></p>`;
+  if (maxPick > canBook) out += `<p class="small">${t(lang, 'book.holdHint', { n: maxPick - canBook })}</p>`;
+  if (!maxPick) out += `<p class="booking-note">${t(lang, unpaidCount ? 'book.holdFull' : 'book.payFirst', { max: config.bookingMax })}</p>`;
+  return out;
+}
+
+// Заброньовані, але ще не оплачені заняття — кнопка «Надіслати заявку на оплату».
+function payRequest(upcoming, lang) {
+  const by = {};
+  upcoming.filter((b) => b.unpaid).forEach((b) => { (by[b.format || 'individual'] ||= []).push(b); });
+  return Object.entries(by).map(([f, list]) => {
+    const n = list.length;
+    const one = config.singleOf(f);
+    const pack = config.packagesOf(f).find((p) => p.base === 'pack4');
+    return `
+      <div class="pay-request">
+        <p><b>⏳ ${t(lang, 'payreq.title', { n })}</b>${f !== 'individual' ? ` · ${FORMAT_ICON[f]} ${formatLabel(f, lang)}` : ''}</p>
+        <p class="small muted">${list.map((b) => `${h(capital(dayLabel(b.date, lang)))} ${h(b.time)}`).join(' · ')}</p>
+        <p class="small">${t(lang, 'payreq.text')}</p>
+        <div class="hero-actions">
+          <a class="btn btn-accent btn-small" href="/pay/${one.id}?qty=${n}">${t(lang, 'payreq.send')} · ${money(one.price * n, lang)}</a>
+          ${pack && n <= pack.lessons ? `<a class="btn btn-ghost btn-small" href="/pay/${pack.id}">${h(productName(pack.id, lang))} · ${money(pack.price, lang)}</a>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -675,7 +715,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
   const links = contactLinks();
   const events = [];
   if (msg === 'registered') events.push({ name: 'CompleteRegistration' });
-  if (msg === 'booked_trial') events.push({ name: 'Lead' });
+  if (msg === 'booked_trial' || msg === 'booked_trial_more') events.push({ name: 'Lead' });
   if (msg === 'paid' || msg === 'payment_pending') {
     const last = orders[0];
     events.push({ name: 'Purchase', value: last ? last.amount : single.price, id: last ? last.id : null });
@@ -727,16 +767,18 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
             <div class="booking-row">
               <b>${h(capital(dayLabel(b.date, lang)))} · ${h(b.time)}</b>
               ${b.kind === 'trial' ? `<span class="tag tag-accent">${T('trial.badge', { min: config.trialMinutes })}</span>` : formatBadge(b, lang)}
+              ${b.unpaid ? unpaidTag(lang) : ''}
               <span class="muted small">${h(b.teacher_name)}</span>
               ${b.canCancel
                 ? `<form method="post" action="/bookings/${b.id}/cancel" data-confirm="${h(T('book.confirmCancel'))}" data-confirm-danger><button class="btn btn-small btn-ghost">${T('book.cancel')}</button></form>`
                 : `<span class="muted small">${T('book.cancelLate')}</span>`}
             </div>`).join('')}
         </div>` : ''}
+      ${payRequest(upcoming, lang)}
       ${!hasSchedule ? `<p class="booking-note">${T('book.noSchedule')}</p>` : `
-        ${canBook > 0 ? `<p class="small"><b>${T('book.left', { n: canBook })}</b></p>` : trial ? trialNote(lang) : trialBooked ? trialBookedNote(trialBooked, lang) : `<p class="booking-note">${T('book.payFirst')}</p>`}
+        ${bookingNote(lang, { canBook, maxPick, trial, trialBooked, unpaidCount })}
         ${!hasFree(freeSlots) ? `<p class="booking-note">${T('book.noFree')}</p>` : ''}
-        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable: canBook > 0 || trial, trial: canBook <= 0 && trial, max: canBook, formats: canByFormat }) : ''}`}
+        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable: maxPick > 0, trial, max: maxPick, formats: canByFormat, anyFormat: maxPick > canBook }) : ''}`}
     </div>` : ''}
 
     ${teachers.length ? `
@@ -902,10 +944,11 @@ function messengerFields(lang, { messengers, method, value, error, lead }) {
 }
 
 // Пробний урок: перед записом уточнюємо, де з учнем зв'язатися.
-function trialContact(ctx, { slot, teacherId, teacherName, messengers, values = {}, error, back }) {
+function trialContact(ctx, { slots: picked, format = 'individual', teacherId, teacherName, messengers, values = {}, error, back }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
-  const [date, time] = slot.split('|');
+  const [date, time] = picked[0].split('|');
+  const rest = picked.slice(1).map((s) => s.split('|'));
   const method = values.method || user.contact_method || 'telegram';
   const value = values.value ?? user.contact_value ?? '';
   const body = `
@@ -915,8 +958,11 @@ function trialContact(ctx, { slot, teacherId, teacherName, messengers, values = 
     <h1>${h(capital(dayLabel(date, lang)))} · ${h(time)}</h1>
     <div class="checkout-row"><span>${T('trial.with')}</span><b>${h(teacherName)}</b></div>
     <div class="checkout-row"><span>${T('trial.duration')}</span><b>${config.trialMinutes} ${T('unit.min')} · ${money(0, lang)}</b></div>
+    ${rest.length ? `
+    <div class="checkout-row"><span>${T('trial.more', { n: rest.length })}</span><b>${rest.map(([d, tm]) => `${h(capital(dayLabel(d, lang)))} · ${h(tm)}`).join('<br>')}<br><span class="tag tag-warn">⏳ ${T('trial.moreUnpaid')}</span></b></div>` : ''}
     <form method="post" action="/book" class="form">
-      <input type="hidden" name="slot" value="${h(slot)}">
+      ${picked.map((s) => `<input type="hidden" name="slot" value="${h(s)}">`).join('')}
+      <input type="hidden" name="format" value="${h(format)}">
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${h(teacherId)}">` : ''}
       ${messengerFields(lang, { messengers, method, value, error, lead: T('trial.contactLead') })}
       <button class="btn btn-accent btn-block" type="submit">${T('trial.contactSubmit')}</button>
@@ -981,7 +1027,7 @@ function partyFields(product, lang, party = {}) {
 }
 
 // Перед оплатою: куди з учнем зв'язуватися.
-function payContact(ctx, { product, messengers, values = {}, error }) {
+function payContact(ctx, { product, messengers, values = {}, error, qty = 1 }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const method = values.method || user.contact_method || 'telegram';
@@ -990,11 +1036,12 @@ function payContact(ctx, { product, messengers, values = {}, error }) {
 <section class="auth">
   <div class="auth-card checkout">
     <p class="eyebrow">${T('checkout.eyebrow')}</p>
-    <h1>${h(productName(product.id, lang))}</h1>
-    ${formatTabs(product, lang)}
-    <form method="post" action="/pay/${product.id}" class="form" data-party data-each="${product.price}">
+    <h1>${h(productName(product.id, lang))}${qty > 1 ? ` × ${qty}` : ''}</h1>
+    ${qty > 1 ? `<p class="muted small">${T('payreq.lead', { n: qty })}</p>` : formatTabs(product, lang)}
+    <form method="post" action="/pay/${product.id}" class="form" data-party data-each="${product.price * qty}">
+      ${qty > 1 ? `<input type="hidden" name="qty" value="${qty}">` : ''}
       ${partyFields(product, lang, values.party)}
-      <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b><span data-total>${money(product.price * ((values.party && values.party.people) || (product.format === 'pair' ? 2 : 1)), lang)}</span></b></div>
+      <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b><span data-total>${money(product.price * qty * ((values.party && values.party.people) || (product.format === 'pair' ? 2 : 1)), lang)}</span></b></div>
       ${messengerFields(lang, { messengers, method, value, error, lead: T('pay.contactLead') })}
       <button class="btn btn-accent btn-block" type="submit">${T('pay.continue')}</button>
     </form>
@@ -1038,7 +1085,7 @@ function checkout(ctx, { product, order, mode }) {
     <div class="checkout-row"><span>${T('checkout.lessons')}</span><b>${h(lessonsLabel(order.lessons, lang))} · ${config.lessonDuration} ${T('unit.min')}</b></div>
     ${order.format && order.format !== 'individual' ? `
     <div class="checkout-row"><span>${T('checkout.format')}</span><b>${FORMAT_ICON[order.format]} ${h(formatParty(order, lang))}</b></div>
-    ${(order.people || 1) > 1 ? `<div class="checkout-row"><span>${T('checkout.perPerson')}</span><b>${money(product ? product.price : order.amount / order.people, lang)} × ${order.people}</b></div>` : ''}` : ''}
+    ${(order.people || 1) > 1 ? `<div class="checkout-row"><span>${T('checkout.perPerson')}</span><b>${money(order.amount / order.people, lang)} × ${order.people}</b></div>` : ''}` : ''}
     ${product && product.save ? `<div class="checkout-row"><span>${T('checkout.discount')}</span><b>${money(product.save, lang)} (<s>${money(product.fullPrice, lang)}</s>)</b></div>` : ''}
     <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b>${money(order.amount, lang)}</b></div>
     ${action}
@@ -1741,7 +1788,7 @@ function studentsList(students, lang) {
 }
 
 // Сторінка «Вільний час» викладача.
-function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, canByFormat = {}, trial, trialBooked, isMine }) {
+function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial, trialBooked, isMine }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -1755,23 +1802,15 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
         <p>${T('schedule.loginFirst')}</p>
         <div class="hero-actions"><a class="btn btn-dark btn-small" href="/register?next=${next}">${T('trial.register')}</a><a class="btn btn-ghost btn-small" href="/login?next=${next}">${T('auth.toLogin')}</a></div>
       </div>`;
-  } else if (student && canBook <= 0 && trial) {
-    note = `${trialNote(lang)}${isMine ? '' : `<p class="small">${h(T('schedule.willChoose', { name: teacher.name }))}</p>`}`;
-  } else if (student && canBook <= 0 && trialBooked) {
-    note = trialBookedNote(trialBooked, lang);
-  } else if (student && canBook <= 0) {
-    note = `
-      <div class="booking-note">
-        <p>${T('schedule.payFirst')}</p>
+  } else if (student) {
+    note = `${bookingNote(lang, { canBook, maxPick, trial, trialBooked, unpaidCount })}${isMine ? '' : `<p class="small">${h(T('schedule.willChoose', { name: teacher.name }))}</p>`}`;
+    if (!maxPick && !unpaidCount) note += `
         <div class="hero-actions">
           <a class="btn btn-ghost btn-small" href="/pay/single">${h(productName('single', lang))} · ${money(single.price, lang)}</a>
           <a class="btn btn-dark btn-small" href="/pay/monthly">${h(productName('monthly', lang))} · ${money(monthly.price, lang)}</a>
-        </div>
-      </div>`;
-  } else if (student) {
-    note = `<p class="small"><b>${T('book.left', { n: canBook })}</b>${isMine ? '' : ` · ${h(T('schedule.willChoose', { name: teacher.name }))}`}</p>`;
+        </div>`;
   }
-  const bookable = student && (canBook > 0 || trial);
+  const bookable = student && maxPick > 0;
   const body = `
 <section class="dash">
   <div class="container container-narrow">
@@ -1786,16 +1825,16 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
       </div>
     </div>
     <div class="panel booking">
-      <h2 class="panel-title">${student && canBook <= 0 && trial ? `🎁 ${T('trial.scheduleTitle')}` : T('schedule.title')}</h2>
+      <h2 class="panel-title">${student && trial ? `🎁 ${T('trial.scheduleTitle')}` : T('schedule.title')}</h2>
       <p class="muted small">${T('book.lead')}</p>
       ${note}
       ${!hasSchedule ? `<p class="booking-note">${T('schedule.empty')}</p>` : `
         ${!hasFree(freeSlots) ? `<p class="booking-note">${T('book.noFree')}</p>` : ''}
-        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable, teacherId: teacher.id, trial: student && canBook <= 0 && trial, max: canBook, formats: canByFormat }) : ''}`}
+        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable, teacherId: teacher.id, trial: student && trial, max: maxPick, formats: canByFormat, anyFormat: maxPick > canBook }) : ''}`}
     </div>
   </div>
 </section>`;
-  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app', events: ctx.msg === 'booked_trial' ? [{ name: 'Lead' }] : ctx.msg === 'registered' ? [{ name: 'CompleteRegistration' }] : [] });
+  return layout(ctx, { title: `${T('schedule.title')} — ${teacher.name}`, body, bodyClass: 'page-app', events: ['booked_trial', 'booked_trial_more'].includes(ctx.msg) ? [{ name: 'Lead' }] : ctx.msg === 'registered' ? [{ name: 'CompleteRegistration' }] : [] });
 }
 
 function bookingsTable(list, lang, { showTeacher }) {
@@ -1807,7 +1846,7 @@ function bookingsTable(list, lang, { showTeacher }) {
         <tbody>
           ${list.map((b) => `
           <tr>
-            <td class="nowrap"><b>${h(capital(dayLabel(b.date, lang)))}</b> · ${h(b.time)}${b.kind === 'trial' ? `<br><span class="tag tag-accent">${t(lang, 'trial.badge', { min: config.trialMinutes })}</span>` : b.format && b.format !== 'individual' ? `<br>${formatBadge(b, lang)}` : ''}</td>
+            <td class="nowrap"><b>${h(capital(dayLabel(b.date, lang)))}</b> · ${h(b.time)}${b.kind === 'trial' ? `<br><span class="tag tag-accent">${t(lang, 'trial.badge', { min: config.trialMinutes })}</span>` : b.format && b.format !== 'individual' ? `<br>${formatBadge(b, lang)}` : ''}${b.unpaid ? `<br>${unpaidTag(lang)}` : ''}</td>
             <td>${h(b.student_name)}<br><span class="muted small">${h(b.student_email)}</span></td>
             <td class="nowrap">${tel(b.student_phone)}${b.contact ? `<br><span class="small">${h(b.contact)}</span>` : ''}</td>
             ${showTeacher ? `<td>${h(b.teacher_name)}</td>` : ''}
