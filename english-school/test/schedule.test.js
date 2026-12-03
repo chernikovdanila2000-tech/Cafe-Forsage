@@ -92,7 +92,11 @@ test('без оплати — один безкоштовний пробний �
   // Другий пробний не дають: наступні години — бронь без оплати (до 4 записів разом із пробним).
   assert.match(plain(after), /Можна забронювати ще 3 год/);
   assert.ok(slotsOf(after).length > 0);
-  const again = await student.request('/book', { method: 'POST', form: { slot: free.at(-29) } });
+  // Бронь без оплати: спершу питаємо, де зв'язатися щодо оплати.
+  const askPay = await student.request('/book', { method: 'POST', form: { slot: free.at(-29) } });
+  assert.match(plain(askPay.text), /Де з вами зручніше зв'язатися\?/);
+  assert.match(plain(askPay.text), /До оплати пізніше \(1\) 350 ₴/);
+  const again = await student.request('/book', { method: 'POST', form: { slot: free.at(-29), contact_method: 'viber', contact_value: '+380501234567' } });
   assert.match(again.location, /booked_unpaid/);
   const held = (await student.request('/dashboard')).text;
   assert.match(plain(held), /Пробний · 30 хв/);
@@ -185,7 +189,7 @@ test('пробний — лише якщо занять ще не було (на
   const vd = (await veteran.request('/dashboard')).text;
   assert.doesNotMatch(plain(vd), /Пробний урок — безкоштовно/);
   // Але забронювати час (до 4 записів) і оплатити потім — можна; пробним такий запис не стає.
-  const r = await veteran.request('/book', { method: 'POST', form: { slot: slotsOf(vd).at(-1) } });
+  const r = await veteran.request('/book', { method: 'POST', form: { slot: slotsOf(vd).at(-1), contact_method: 'telegram', contact_value: '@oleg' } });
   assert.match(r.location, /booked_unpaid/);
   assert.doesNotMatch(plain((await veteran.request('/dashboard')).text), /Пробний · 30 хв/);
 });

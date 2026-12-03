@@ -935,33 +935,41 @@ function messengerFields(lang, { messengers, method, value, error, lead }) {
 }
 
 // Пробний урок: перед записом уточнюємо, де з учнем зв'язатися.
-function trialContact(ctx, { slots: picked, format = 'individual', teacherId, teacherName, messengers, values = {}, error, back }) {
+function trialContact(ctx, { slots: picked, format = 'individual', trial = true, unpaidNew = 0, teacherId, teacherName, messengers, values = {}, error, back }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
-  const [date, time] = picked[0].split('|');
-  const rest = picked.slice(1).map((s) => s.split('|'));
+  const all = picked.map((s) => s.split('|'));
+  const [date, time] = all[0];
+  const rest = trial ? all.slice(1) : all;
   const method = values.method || user.contact_method || 'telegram';
   const value = values.value ?? user.contact_value ?? '';
+  const when = ([d, tm]) => `${h(capital(dayLabel(d, lang)))} · ${h(tm)}`;
+  const one = config.singleOf(format);
   const body = `
 <section class="auth">
   <div class="auth-card checkout">
+    ${trial ? `
     <p class="eyebrow">🎁 ${T('confirm.trialTitle')}</p>
-    <h1>${h(capital(dayLabel(date, lang)))} · ${h(time)}</h1>
+    <h1>${when([date, time])}</h1>
     <div class="checkout-row"><span>${T('trial.with')}</span><b>${h(teacherName)}</b></div>
-    <div class="checkout-row"><span>${T('trial.duration')}</span><b>${config.trialMinutes} ${T('unit.min')} · ${money(0, lang)}</b></div>
+    <div class="checkout-row"><span>${T('trial.duration')}</span><b>${config.trialMinutes} ${T('unit.min')} · ${money(0, lang)}</b></div>` : `
+    <p class="eyebrow">📅 ${T('hold.eyebrow')}</p>
+    <h1>${T('hold.title', { n: all.length })}</h1>
+    <div class="checkout-row"><span>${T('trial.with')}</span><b>${h(teacherName)}</b></div>`}
     ${rest.length ? `
-    <div class="checkout-row"><span>${T('trial.more', { n: rest.length })}</span><b>${rest.map(([d, tm]) => `${h(capital(dayLabel(d, lang)))} · ${h(tm)}`).join('<br>')}<br><span class="tag tag-warn">⏳ ${T('trial.moreUnpaid')}</span></b></div>` : ''}
+    <div class="checkout-row"><span>${trial ? T('trial.more', { n: rest.length }) : T('hold.times')}</span><b>${rest.map(when).join('<br>')}${unpaidNew ? `<br><span class="tag tag-warn">⏳ ${T('trial.moreUnpaid')}</span>` : ''}</b></div>` : ''}
+    ${unpaidNew ? `<div class="checkout-row checkout-total"><span>${T('hold.toPay', { n: unpaidNew })}</span><b>${money(one.price * unpaidNew, lang)}</b></div>` : ''}
     <form method="post" action="/book" class="form">
       ${picked.map((s) => `<input type="hidden" name="slot" value="${h(s)}">`).join('')}
       <input type="hidden" name="format" value="${h(format)}">
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${h(teacherId)}">` : ''}
-      ${messengerFields(lang, { messengers, method, value, error, lead: T('trial.contactLead') })}
-      <button class="btn btn-accent btn-block" type="submit">${T('trial.contactSubmit')}</button>
+      ${messengerFields(lang, { messengers, method, value, error, lead: T(trial ? 'trial.contactLead' : 'pay.contactLead') })}
+      <button class="btn btn-accent btn-block" type="submit">${T(trial ? 'trial.contactSubmit' : 'hold.submit')}</button>
     </form>
     <p class="auth-switch"><a class="btn btn-ghost btn-small" href="${h(back)}">${T('order.cancel')}</a></p>
   </div>
 </section>`;
-  return layout(ctx, { title: T('confirm.trialTitle'), body, bodyClass: 'page-auth', noindex: true });
+  return layout(ctx, { title: T(trial ? 'confirm.trialTitle' : 'hold.eyebrow'), body, bodyClass: 'page-auth', noindex: true });
 }
 
 // Той самий пакет в інших форматах — щоб можна було перемкнутися просто на сторінці оплати.

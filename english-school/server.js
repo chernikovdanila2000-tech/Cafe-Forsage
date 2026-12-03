@@ -614,7 +614,9 @@ app.post('/book', requireUser, (req, res) => {
   const party = db.orders.lastParty(user.id, format);
   // Найперший обраний час нового учня — безкоштовний пробний урок; спершу питаємо, де з учнем зв'язатися.
   let contact = null;
-  if (info.trial) {
+  // Скільки з обраних годин не покриті оплатою — для них одразу надсилаємо заявку на оплату.
+  const unpaidNew = Math.max(picked.length - (info.trial ? 1 : 0) - (info.canByFormat[format] || 0), 0);
+  if (info.trial || unpaidNew > 0) {
     const method = String(req.body.contact_method || '');
     const value = field(req.body.contact_value, 100);
     if (!MESSENGERS.includes(method) || !value) {
@@ -622,7 +624,7 @@ app.post('/book', requireUser, (req, res) => {
       const teacherName = (db.users.byId(teacherId) || {}).name || '';
       const asked = 'contact_method' in req.body || 'contact_value' in req.body;
       return res.status(asked ? 400 : 200).send(views.trialContact(ctx(req), {
-        slots: picked.map(([date, time]) => `${date}|${time}`), format, teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
+        slots: picked.map(([date, time]) => `${date}|${time}`), format, trial: info.trial, unpaidNew, teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
         values: asked ? { method, value } : {}, error: asked ? t(req.lang, 'pay.contactRequired') : null,
         back: fromSchedule ? `/schedule/${teacherId}` : '/dashboard#book',
       }));
