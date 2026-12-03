@@ -57,7 +57,10 @@ test('4 години одразу: перша — пробний, решта —
   form.append('contact_value', '@andriy');
   site.telegram.messages.length = 0;
   const r = await student.request('/book', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
-  assert.match(r.location, /booked_trial_more/);
+  assert.match(r.location, /^\/checkout\/\d+\?msg=booked_trial_pay$/, 'одразу ведемо на оплату');
+  const payPage = plain((await student.request(r.location)).text);
+  assert.match(payPage, /Пробний урок — безкоштовно/);
+  assert.match(payPage, /До сплати 1\s?050 ₴/);
   await new Promise((res) => setTimeout(res, 200));
   assert.ok(site.telegram.messages.some((m) => m.includes('пробний урок') && m.includes('(не оплачено)') && /Заявка на оплату № \d+: Разове заняття × 3, 1050 ₴/.test(m)), 'заявка на оплату приходить одразу, учню нічого надсилати не треба');
 
@@ -113,7 +116,7 @@ test('пробний займає 30 хв: після нього звільня�
   // Кирило (новий учень) бере пробний о 15:30 і звичайне заняття о 16:00 (16:00–17:00).
   const form = new URLSearchParams([['slot', `${day}|15:30`], ['slot', `${day}|16:00`], ['contact_method', 'telegram'], ['contact_value', '@kyrylo']]);
   const both = await c.request('/book', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
-  assert.match(both.location, /booked_trial_more/);
+  assert.match(both.location, /booked_trial_pay/);
   const dash = plain((await c.request('/dashboard')).text);
   assert.match(dash, /15:30 Пробний · 30 хв/);
   assert.match(dash, /16:00 ⏳ очікує оплати Олена/);

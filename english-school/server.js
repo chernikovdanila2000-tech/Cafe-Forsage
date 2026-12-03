@@ -681,6 +681,9 @@ app.post('/book', requireUser, (req, res) => {
   const lines = [title, ...made.map((x) => `${bookingLine(x)}${mark(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine,
     contact && `Зв'язок: ${contact}`, ...holdLines(holds)];
   notify.send(lines.filter(Boolean).map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
+  // Є неоплачені заняття — одразу ведемо на сторінку оплати (сума, реквізити, квитанція).
+  const payOrder = owed && db.orders.forUser(user.id).find((o) => o.status === 'pending' && o.auto && (o.format || 'individual') === format);
+  if (payOrder) return res.redirect(`/checkout/${payOrder.id}?msg=${hasTrial ? 'booked_trial_pay' : 'booked_pay'}`);
   if (made.length < picked.length) return back('booked_partly');
   if (hasTrial) return back(made.length > 1 ? 'booked_trial_more' : 'booked_trial');
   back(owed ? 'booked_unpaid' : made.length > 1 ? 'booked_many' : 'booked');
@@ -873,7 +876,7 @@ app.get('/checkout/:id', requireUser, (req, res) => {
     }
   }
   const mode = config.demoPayments ? 'demo' : config.paymentDetails ? 'details' : 'manual';
-  res.send(views.checkout(ctx(req), { product, order, mode, night: schoolNight() }));
+  res.send(views.checkout(ctx(req), { product, order, mode, night: schoolNight(), lessons: holdOf(order) }));
 });
 
 // Учень скасовує своє неоплачене замовлення.

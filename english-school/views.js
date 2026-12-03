@@ -23,7 +23,7 @@ const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
-  booked: 'success', booking_short: 'error', booking_paid: 'info', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
+  booked: 'success', booking_short: 'error', booking_paid: 'info', booked_trial: 'success', booked_trial_more: 'success', booked_pay: 'success', booked_trial_pay: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
   review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
@@ -716,7 +716,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
   const links = contactLinks();
   const events = [];
   if (msg === 'registered') events.push({ name: 'CompleteRegistration' });
-  if (msg === 'booked_trial' || msg === 'booked_trial_more') events.push({ name: 'Lead' });
+  if (['booked_trial', 'booked_trial_more'].includes(msg)) events.push({ name: 'Lead' });
   if (msg === 'paid' || msg === 'payment_pending') {
     const last = orders[0];
     events.push({ name: 'Purchase', value: last ? last.amount : single.price, id: last ? last.id : null });
@@ -1074,7 +1074,7 @@ function receiptForm(order, lang, replace = false) {
     </form>`;
 }
 
-function checkout(ctx, { product, order, mode, night = false }) {
+function checkout(ctx, { product, order, mode, night = false, lessons = [] }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   let action;
@@ -1120,6 +1120,7 @@ function checkout(ctx, { product, order, mode, night = false }) {
     <div class="checkout-row"><span>${T('checkout.number')}</span><b>№ ${order.id}</b></div>
     ${order.contact ? `<div class="checkout-row"><span>${T('pay.contactShort')}</span><b>${h(order.contact)}</b></div>` : ''}
     <div class="checkout-row"><span>${T('checkout.lessons')}</span><b>${h(lessonsLabel(order.lessons, lang))} · ${config.lessonDuration} ${T('unit.min')}</b></div>
+    ${lessons.length ? `<div class="checkout-row"><span>${T('checkout.when')}</span><b>${lessons.map((b) => `${h(capital(dayLabel(b.date, lang)))} · ${h(b.time)}`).join('<br>')}${lessons[0].teacher_name ? `<br><span class="muted small">${h(lessons[0].teacher_name)}</span>` : ''}</b></div>` : ''}
     ${order.format && order.format !== 'individual' ? `
     <div class="checkout-row"><span>${T('checkout.format')}</span><b>${FORMAT_ICON[order.format]} ${h(formatParty(order, lang))}</b></div>
     ${(order.people || 1) > 1 ? `<div class="checkout-row"><span>${T('checkout.perPerson')}</span><b>${money(order.amount / order.people, lang)} × ${order.people}</b></div>` : ''}` : ''}
