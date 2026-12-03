@@ -413,6 +413,9 @@ tgbot.hooks.onPhone = (userId, digits) => {
   if (user.phone_verified) return 'ok';
   if (db.users.phoneTaken(digits, userId)) return 'taken';
   db.users.markPhoneVerified(userId, `+${digits}`);
+  // Запам'ятовуємо чат учня з ботом — туди бот надсилатиме реквізити, коли приходить заявка на оплату.
+  const chat = db.tgVerify.chatOf(userId);
+  if (chat) db.users.setTgChat(userId, chat);
   db.tgVerify.remove(userId);
   db.phoneCodes.remove(userId);
   notify.send([`✅ <b>Номер підтверджено</b> (Telegram)`, `${user.name} · +${digits}`.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])]);
@@ -530,6 +533,33 @@ function unpaidIds(studentId, upcoming = db.bookings.upcoming({ from: slots.now(
     list.slice(list.length - extra).forEach((b) => ids.add(b.id));
   }
   return ids;
+}
+
+// «Добрий ранок / день / вечір» за київським часом.
+function greeting() {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  return hour >= 5 && hour < 12 ? 'Добрий ранок' : hour >= 12 && hour < 18 ? 'Добрий день' : 'Добрий вечір';
+}
+
+// Лист учневі від бота школи із сумою, часом, викладачем і реквізитами — щойно з'являється заявка на оплату.
+// Повертає рядок для сповіщення адміністратору: надіслано чи треба написати вручну.
+async function sendPayMessage(student, order, bookings = []) {
+  const chatId = student.tg_chat_id || db.tgVerify.chatOf(student.id);
+  if (!chatId || !config.telegramBot.token) return '⚠️ Учень не підключений до бота школи — напишіть йому реквізити вручну.';
+  const teacher = (bookings[0] && bookings[0].teacher_name) || (student.teacher_id && (db.users.byId(student.teacher_id) || {}).name) || '—';
+  const values = {
+    greeting: greeting(),
+    name: String(student.name || '').split(' ')[0],
+    school: config.schoolName,
+    lessons: views.orderName(order, 'uk'),
+    times: bookings.length ? bookings.map(bookingLine).join(', ') : 'час узгодимо з вами',
+    teacher,
+    amount: order.amount,
+    card: config.paymentDetails || 'надішлемо окремим повідомленням',
+    order: order.id,
+  };
+  const text = config.payMessage.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
+  return (await notify.toStudent(chatId, text)) ? '📨 Учню автоматично надіслано повідомлення з реквізитами в Telegram.' : '⚠️ Не вдалося надіслати учню повідомлення в Telegram — напишіть вручну.';
 }
 
 // Тримає автоматичні заявки на оплату в актуальному стані: стільки разових занять, скільки записів не покрито оплатою.
@@ -657,9 +687,17 @@ app.post('/book', requireUser, (req, res) => {
   const lessonFormat = made.find((x) => x.kind !== 'trial');
   const partyLine = lessonFormat && format !== 'individual' ? `Формат: ${views.formatParty(lessonFormat, 'uk')}` : null;
   const mark = (x) => (x.kind === 'trial' ? ' (пробний)' : unpaid.has(x.id) ? ' (не оплачено)' : '');
-  notify.send([title, ...made.map((x) => `${bookingLine(x)}${mark(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine,
-    contact && `Зв'язок: ${contact}`, ...holdLines(holds)].filter(Boolean)
-    .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
+  const lines = [title, ...made.map((x) => `${bookingLine(x)}${mark(x)} · ${x.teacher_name}`), `Учень: ${b.student_name} · ${b.student_phone || b.student_email}`, partyLine,
+    contact && `Зв'язок: ${contact}`, ...holdLines(holds)];
+  // Учневі — лист із реквізитами від бота школи; адміністратору — одне сповіщення з результатом.
+  (async () => {
+    const student = db.users.byId(user.id);
+    const upcomingNow = withPayState(db.bookings.upcoming({ from: slots.now(), studentId: user.id }));
+    for (const r of holds.filter((x) => x.order)) {
+      lines.push(await sendPayMessage(student, r.order, upcomingNow.filter((x) => x.unpaid && (x.format || 'individual') === r.format)));
+    }
+    notify.send(lines.filter(Boolean).map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
+  })().catch((err) => console.error('Сповіщення про запис:', err.message));
   if (made.length < picked.length) return back('booked_partly');
   if (hasTrial) return back(made.length > 1 ? 'booked_trial_more' : 'booked_trial');
   back(owed ? 'booked_unpaid' : made.length > 1 ? 'booked_many' : 'booked');
@@ -829,10 +867,12 @@ app.post('/pay/:product', requireUser, (req, res) => {
   if (!existing) {
     const upcoming = db.bookings.upcoming({ from: slots.now(), studentId: req.user.id });
     const teacher = req.user.teacher_id ? db.users.byId(req.user.teacher_id) : null;
-    notify.events.order(order, req.user, views.orderName(order, 'uk'), {
+    const lessonsOf = upcoming.filter((b) => b.kind !== 'trial' && (b.format || 'individual') === order.format);
+    sendPayMessage(req.user, order, lessonsOf).then((note) => notify.events.order(order, req.user, views.orderName(order, 'uk'), {
       teacher: teacher && teacher.name,
       bookings: withPayState(upcoming).map((b) => `${bookingLine(b)}${b.kind === 'trial' ? ' (пробний)' : b.unpaid ? ' (бронь без оплати)' : ''}`),
-    });
+      note,
+    })).catch((err) => console.error('Сповіщення про замовлення:', err.message));
   }
   res.redirect(`/checkout/${order.id}`);
 });
@@ -1137,7 +1177,7 @@ const SETTINGS_RULES = {
 admin.get('/settings', (req, res) => renderSettings(req, res));
 
 admin.post('/settings', (req, res) => {
-  const values = Object.fromEntries(SETTINGS_FIELDS.map((k) => [k, field(req.body[k], 600)]));
+  const values = Object.fromEntries(SETTINGS_FIELDS.map((k) => [k, field(req.body[k], k === 'payMessage' ? 2000 : 600)]));
   values.siteUrl = values.siteUrl.replace(/\/+$/, '');
   for (const [key, valid] of Object.entries(SETTINGS_RULES)) {
     if (!valid(values[key])) {

@@ -1672,7 +1672,7 @@ function adminSettings(ctx, { values, counts, notice, error }) {
   const field = (key, { type = 'text', hint, placeholder, textarea } = {}) => `
     <label>${T(`admin.settings.${key}`)}${hint ? ` <span class="optional">— ${h(T(hint))}</span>` : ''}
       ${textarea
-        ? `<textarea name="${key}" rows="3" maxlength="600" placeholder="${h(placeholder || '')}">${h(values[key])}</textarea>`
+        ? `<textarea name="${key}" rows="${key === 'payMessage' ? 12 : 3}" maxlength="${key === 'payMessage' ? 2000 : 600}" placeholder="${h(placeholder || '')}">${h(values[key])}</textarea>`
         : `<input type="${type}" name="${key}" value="${h(values[key])}" maxlength="600" placeholder="${h(placeholder || '')}" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true"${type === 'number' ? ' min="0" step="1"' : ''}>`}
     </label>`;
   const content = `
@@ -1709,6 +1709,7 @@ function adminSettings(ctx, { values, counts, notice, error }) {
         <div class="form">
           ${field('paymentUrl', { type: 'url', hint: 'admin.settings.paymentUrlHint', placeholder: 'https://secure.wayforpay.com/…' })}
           ${field('paymentDetails', { textarea: true, placeholder: T('admin.settings.paymentDetailsHint') })}
+          ${field('payMessage', { textarea: true, hint: 'admin.settings.payMessageHint' })}
         </div>
       </div>
 

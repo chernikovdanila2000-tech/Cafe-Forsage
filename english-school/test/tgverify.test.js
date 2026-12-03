@@ -81,3 +81,17 @@ test('учень, який зареєструвався до підключен�
   await b.request('/login', { method: 'POST', form: { email: 'early@test.ua', password: 'secret123' } });
   assert.equal((await b.request('/dashboard')).status, 200);
 });
+
+test('заявка на оплату — учню автоматично приходить лист від бота з сумою й привітанням', async () => {
+  const b = browser();
+  await b.request('/login', { method: 'POST', form: { email: 'kris@test.ua', password: 'secret123' } });
+  const r = await b.request('/pay/single', { method: 'POST', form: { contact_method: 'telegram', contact_value: '@kris' } });
+  assert.match(r.location, /^\/checkout\/\d+/);
+  const id = r.location.split('/').pop();
+  assert.ok(await until(() => site.telegram.sent.some((m) => String(m.chat_id) === '777' && m.text.includes(`№ ${id}`))));
+  const letter = site.telegram.sent.find((m) => String(m.chat_id) === '777' && m.text.includes(`№ ${id}`)).text;
+  assert.match(letter, /^(Добрий ранок|Добрий день|Добрий вечір), Крістіна! 👋/);
+  assert.match(letter, /Разове заняття/);
+  assert.match(letter, /До сплати: 350 ₴/);
+  assert.ok(await until(() => site.telegram.messages.some((m) => m.includes('Нове замовлення') && m.includes('Учню автоматично надіслано'))));
+});

@@ -21,6 +21,8 @@ const EDITABLE = {
   groupPrice: ['GROUP_PRICE', '200'],
   paymentUrl: ['PAYMENT_URL', ''],
   paymentDetails: ['PAYMENT_DETAILS', ''],
+  // Повідомлення учневі від бота школи, коли приходить заявка на оплату. {…} підставляє сайт.
+  payMessage: ['PAY_MESSAGE', '{greeting}, {name}! 👋\n\nДякуємо, що записалися до {school}! Ми дуже раді вам.\n\n📚 {lessons}\n🗓 {times}\n👩‍🏫 Викладач: {teacher}\n💳 До сплати: {amount} ₴\n\nРеквізити для оплати:\n{card}\n\nУ призначенні платежу вкажіть: замовлення № {order}. Після оплати ми підтвердимо її, і заняття закріпляться за вами. Якщо є питання — просто напишіть нам.'],
   legalSeller: ['LEGAL_SELLER', ''],
   legalTaxId: ['LEGAL_TAX_ID', ''],
   legalAddress: ['LEGAL_ADDRESS', ''],
@@ -78,6 +80,7 @@ const config = {
   get instagram() { return value('instagram'); },
   get paymentUrl() { return value('paymentUrl'); },
   get paymentDetails() { return value('paymentDetails'); },
+  get payMessage() { return value('payMessage'); },
   get metaPixelId() { return value('metaPixelId'); },
   get gaId() { return value('gaId'); },
   get googleTagId() { return value('googleTagId'); },

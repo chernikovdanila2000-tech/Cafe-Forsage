@@ -629,6 +629,8 @@ const dict = {
     'admin.settings.paymentUrl': 'Посилання на оплату (WayForPay, LiqPay, monobank)',
     'admin.settings.paymentUrlHint': 'Можна вставити {amount}, {payment}, {product}, {email} — їх буде підставлено автоматично',
     'admin.settings.paymentDetails': 'Реквізити для переказу',
+    'admin.settings.payMessage': 'Повідомлення учневі в Telegram із реквізитами',
+    'admin.settings.payMessageHint': 'надсилає бот школи, щойно приходить заявка на оплату. Підставляється: {greeting} — добрий ранок/день/вечір, {name}, {lessons}, {times}, {teacher}, {amount}, {card} — реквізити вище, {order}',
     'admin.settings.paymentDetailsHint': 'Наприклад: IBAN UA00 0000 0000 0000 0000 0000 0000 0, ФОП Петренко О. І., ІПН 0000000000',
     'admin.settings.legal': 'Реквізити для оферти',
     'admin.settings.legalSeller': 'ПІБ ФОП або назва компанії',

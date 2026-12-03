@@ -144,6 +144,8 @@ addColumn('bookings', 'kind', "TEXT NOT NULL DEFAULT 'lesson'");
 addColumn('users', 'contact_method', 'TEXT');
 addColumn('users', 'contact_value', 'TEXT');
 addColumn('orders', 'contact', 'TEXT');
+// Чат учня з ботом школи (зберігається після підтвердження номера через Telegram).
+addColumn('users', 'tg_chat_id', 'TEXT');
 // auto = 1 — заявку на оплату створив сайт сам, коли учень забронював час без оплати.
 addColumn('orders', 'auto', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bookings', 'contact', 'TEXT');
@@ -241,6 +243,10 @@ const users = {
   markPhoneVerified(id, phone) {
     db.prepare('UPDATE users SET phone = ?, phone_verified = 1 WHERE id = ?').run(phone, id);
   },
+  setTgChat(id, chatId) {
+    db.prepare('UPDATE users SET tg_chat_id = ? WHERE id = ?').run(String(chatId), id);
+  },
+
   // Чи цей номер уже підтверджено в іншому акаунті (порівнюємо лише цифри).
   phoneTaken(digits, exceptId = 0) {
     return db.prepare('SELECT id, phone FROM users WHERE phone_verified = 1 AND id != ?').all(exceptId)
@@ -561,6 +567,11 @@ const tgVerify = {
   },
   byChat(chatId) {
     return db.prepare('SELECT * FROM tg_verify WHERE chat_id = ? ORDER BY created_at DESC LIMIT 1').get(String(chatId));
+  },
+  // Чат учня з ботом школи (є, якщо учень підтверджував номер через Telegram).
+  chatOf(userId) {
+    const row = db.prepare('SELECT chat_id FROM tg_verify WHERE user_id = ? AND chat_id IS NOT NULL').get(userId);
+    return row ? row.chat_id : null;
   },
   setChat(userId, chatId) {
     db.prepare('UPDATE tg_verify SET chat_id = ? WHERE user_id = ?').run(String(chatId), userId);
