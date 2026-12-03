@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+// Формати занять (дублюються в config.FORMATS — db.js не може підключати config).
+const FORMATS = ['individual', 'pair', 'group'];
 
 // Де лежить база. На Railway з підключеним Volume беремо його автоматично,
 // інакше база житиме всередині контейнера й зникатиме після кожного оновлення сайту.
@@ -143,6 +145,14 @@ addColumn('users', 'contact_method', 'TEXT');
 addColumn('users', 'contact_value', 'TEXT');
 addColumn('orders', 'contact', 'TEXT');
 addColumn('bookings', 'contact', 'TEXT');
+// Формат заняття (individual | pair | group) і склад: скільки людей і чи є напарник (with | find).
+for (const table of ['orders', 'bookings']) {
+  addColumn(table, 'format', "TEXT NOT NULL DEFAULT 'individual'");
+  addColumn(table, 'people', 'INTEGER NOT NULL DEFAULT 1');
+  addColumn(table, 'party_mode', 'TEXT');
+  addColumn(table, 'party_names', 'TEXT');
+}
+addColumn('attendance', 'format', "TEXT NOT NULL DEFAULT 'individual'");
 // Підтвердження номера телефону кодом з SMS.
 addColumn('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
 db.exec(`
@@ -283,20 +293,30 @@ const sessions = {
 // ---------- Замовлення (разове заняття або абонемент) ----------
 
 const orders = {
-  create(userId, product, contact = null) {
+  // party: { people, mode, names } — для парних і групових занять; сума = ціна з людини × кількість людей.
+  create(userId, product, contact = null, party = {}) {
+    const format = product.format || 'individual';
+    const people = Math.max(Number(party.people) || 1, 1);
+    const mode = party.mode || null;
+    const names = party.names || null;
+    const amount = product.price * people;
     // Не плодимо однакові неоплачені замовлення: повертаємо вже відкрите.
     const open = db.prepare("SELECT * FROM orders WHERE user_id = ? AND product = ? AND status = 'pending'").get(userId, product.id);
-    // Ціна чи контакт могли змінитися — оновлюємо відкрите замовлення.
+    // Ціна, склад чи контакт могли змінитися — оновлюємо відкрите замовлення.
     if (open) {
-      const next = { ...open, amount: product.price, lessons: product.lessons, contact: contact || open.contact };
-      if (next.amount !== open.amount || next.lessons !== open.lessons || next.contact !== open.contact) {
-        db.prepare('UPDATE orders SET amount = ?, lessons = ?, contact = ? WHERE id = ?').run(next.amount, next.lessons, next.contact, open.id);
-      }
+      const next = { ...open, amount, lessons: product.lessons, contact: contact || open.contact, format, people, party_mode: mode, party_names: names };
+      db.prepare('UPDATE orders SET amount = ?, lessons = ?, contact = ?, format = ?, people = ?, party_mode = ?, party_names = ? WHERE id = ?')
+        .run(next.amount, next.lessons, next.contact, format, people, mode, names, open.id);
       return next;
     }
-    const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact) VALUES (?, ?, ?, ?, ?)')
-      .run(userId, product.id, product.lessons, product.price, contact);
+    const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(userId, product.id, product.lessons, amount, contact, format, people, mode, names);
     return db.prepare('SELECT * FROM orders WHERE id = ?').get(result.lastInsertRowid);
+  },
+  // Склад останнього оплаченого замовлення цього формату (переноситься в записи на заняття).
+  lastParty(userId, format) {
+    return db.prepare("SELECT people, party_mode, party_names FROM orders WHERE user_id = ? AND format = ? AND status = 'paid' ORDER BY paid_at DESC, id DESC LIMIT 1").get(userId, format)
+      || { people: 1, party_mode: null, party_names: null };
   },
   byId(id) {
     return db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
@@ -324,13 +344,29 @@ const orders = {
 
 const lessons = {
   // Скільки занять оплачено, проведено й лишилося.
+  // byFormat — те саме окремо для індивідуальних, парних і групових занять.
   balance(userId) {
-    const bought = db.prepare("SELECT COALESCE(SUM(lessons), 0) AS n FROM orders WHERE user_id = ? AND status = 'paid'").get(userId).n;
-    const held = db.prepare('SELECT COUNT(*) AS n FROM attendance WHERE user_id = ?').get(userId).n;
-    return { bought, held, left: Math.max(bought - held, 0) };
+    const byFormat = {};
+    for (const f of FORMATS) byFormat[f] = { bought: 0, held: 0, left: 0 };
+    for (const r of db.prepare("SELECT format, COALESCE(SUM(lessons), 0) AS n FROM orders WHERE user_id = ? AND status = 'paid' GROUP BY format").all(userId)) {
+      (byFormat[r.format] ||= { bought: 0, held: 0, left: 0 }).bought = r.n;
+    }
+    for (const r of db.prepare('SELECT format, COUNT(*) AS n FROM attendance WHERE user_id = ? GROUP BY format').all(userId)) {
+      (byFormat[r.format] ||= { bought: 0, held: 0, left: 0 }).held = r.n;
+    }
+    let bought = 0; let held = 0; let left = 0;
+    for (const b of Object.values(byFormat)) {
+      b.left = Math.max(b.bought - b.held, 0);
+      bought += b.bought; held += b.held; left += b.left;
+    }
+    return { bought, held, left, byFormat };
   },
-  markHeld(userId) {
-    if (this.balance(userId).left > 0) db.prepare('INSERT INTO attendance (user_id) VALUES (?)').run(userId);
+  // Списує проведене заняття. Формат — вказаний, або формат останнього запису учня, або будь-який, де лишилися заняття.
+  markHeld(userId, format = null) {
+    const { byFormat } = this.balance(userId);
+    const last = db.prepare("SELECT format FROM bookings WHERE student_id = ? AND status = 'booked' AND kind = 'lesson' AND date <= date('now', '+1 day') ORDER BY date DESC, time DESC LIMIT 1").get(userId);
+    const pick = [format, last && last.format, ...FORMATS].find((f) => f && byFormat[f] && byFormat[f].left > 0);
+    if (pick) db.prepare('INSERT INTO attendance (user_id, format) VALUES (?, ?)').run(userId, pick);
   },
   undoLast(userId) {
     db.prepare('DELETE FROM attendance WHERE id = (SELECT MAX(id) FROM attendance WHERE user_id = ?)').run(userId);
@@ -434,9 +470,10 @@ const BOOKING_JOIN = 'FROM bookings b JOIN users s ON s.id = b.student_id JOIN u
 
 const bookings = {
   // Повертає id запису або null, якщо цей час уже зайняли.
-  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null }) {
+  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null, format = 'individual', party = {} }) {
     try {
-      return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact) VALUES (?, ?, ?, ?, ?, ?)').run(teacherId, studentId, date, time, kind, contact).lastInsertRowid);
+      return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(teacherId, studentId, date, time, kind, contact, format, party.people || 1, party.party_mode || null, party.party_names || null).lastInsertRowid);
     } catch (err) {
       if (/UNIQUE/.test(err.message)) return null;
       throw err;

@@ -49,10 +49,47 @@ const lessonsLabel = (n, lang) => {
   return t(lang, few ? 'product.lessonsFew' : 'product.lessons', { n });
 };
 const productName = (productId, lang) => {
-  if (productId === 'single') return t(lang, 'product.single');
-  const product = Object.hasOwn(config.products, productId) ? config.products[productId] : null;
-  return t(lang, 'product.pack', { lessons: lessonsLabel(product ? product.lessons : 8, lang) });
+  const product = config.product(productId);
+  const format = product ? product.format : 'individual';
+  const lessons = lessonsLabel(product ? product.lessons : 8, lang);
+  const single = (product ? product.base : productId) === 'single';
+  if (format === 'individual') return single ? t(lang, 'product.single') : t(lang, 'product.pack', { lessons });
+  return t(lang, `product.${format}.${single ? 'single' : 'pack'}`, { lessons });
 };
+
+// Формати занять: індивідуально, у парі, у групі.
+const FORMAT_ICON = { individual: '👤', pair: '👫', group: '👥' };
+const formatLabel = (format, lang) => t(lang, `format.${format || 'individual'}`);
+// Склад: «з напарником (Оля)», «підберемо пару», «вас 3», «додамо в групу».
+function partyText(o, lang) {
+  const format = o.format || 'individual';
+  const names = o.party_names ? ` (${o.party_names})` : '';
+  if (format === 'pair') return o.party_mode === 'with' ? t(lang, 'party.pairWith') + names : t(lang, 'party.pairFind');
+  if (format === 'group') return (o.people || 1) > 1 ? t(lang, 'party.groupWith', { n: o.people }) + names : t(lang, 'party.groupFind');
+  return '';
+}
+const formatParty = (o, lang) => [formatLabel(o.format, lang), partyText(o, lang)].filter(Boolean).join(' · ');
+const orderName = (o, lang) => [productName(o.product, lang), partyText(o, lang)].filter(Boolean).join(' · ');
+const formatBadge = (o, lang) => (o.format && o.format !== 'individual'
+  ? `<span class="tag tag-format">${FORMAT_ICON[o.format]} ${h(formatParty(o, lang))}</span>` : '');
+const perLabel = (format, lang) => t(lang, format === 'individual' ? 'format.perLesson' : 'format.perPerson');
+
+// Перемикач форматів без JavaScript: радіокнопки + вкладки + панелі (див. .fmt у styles.css).
+function formatSwitch(name, lang, content) {
+  return `
+    <div class="fmt">
+      ${config.FORMATS.map((f, i) => `<input type="radio" class="fmt-in fmt-in-${f}" name="${name}" id="${name}-${f}"${i ? '' : ' checked'}>`).join('')}
+      <div class="fmt-tabs">
+        ${config.FORMATS.map((f) => `
+        <label class="fmt-tab fmt-tab-${f}" for="${name}-${f}">
+          <span class="fmt-ico" aria-hidden="true">${FORMAT_ICON[f]}</span>
+          <b>${formatLabel(f, lang)}</b>
+          <small>${money(config.formatPrice(f), lang)} ${perLabel(f, lang)}</small>
+        </label>`).join('')}
+      </div>
+      ${config.FORMATS.map((f) => `<div class="fmt-panel fmt-panel-${f}">${content(f)}</div>`).join('')}
+    </div>`;
+}
 const paymentStatus = (status, lang) => (['paid', 'pending', 'cancelled'].includes(status) ? t(lang, `pay.${status}`) : status);
 
 // Telegram та Instagram можна вказати як @ім'я, ім'я або посилання.
@@ -184,7 +221,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=27">
+<link rel="stylesheet" href="/styles.css?v=28">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -237,7 +274,7 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=10" defer></script>
+<script src="/app.js?v=11" defer></script>
 </body>
 </html>`;
 }
@@ -354,52 +391,57 @@ function home(ctx, { teachers, reviews }) {
       <h2>${T('pricing.title')}</h2>
       <p class="muted">${T('pricing.lead')}</p>
     </div>
-    <div class="pricing">
-      <article class="price-card">
-        <h3>${T('pricing.trial.title')}</h3>
-        <p class="price">${money(0, lang)}<small> ${T('pricing.trial.per', { min: config.trialMinutes })}</small></p>
-        <p class="muted small">${T('trial.about', { min: config.trialMinutes })}</p>
-        <ul>
-          <li>${icon.check} ${T('pricing.trial.f1')}</li>
-          <li>${icon.check} ${T('pricing.trial.f2')}</li>
-          <li>${icon.check} ${T('pricing.trial.f3')}</li>
-        </ul>
-        <a class="btn btn-ghost" href="/trial">${T('pricing.trial.cta')}</a>
-      </article>
-      <article class="price-card">
-        <h3>${T('pricing.single.title')}</h3>
-        <p class="price">${price}<small> ${T('pricing.single.per')}</small></p>
-        <ul>
-          <li>${icon.check} ${T('pricing.single.f1')}</li>
-          <li>${icon.check} ${T('pricing.single.f2')}</li>
-          <li>${icon.check} ${T('pricing.single.f3')}</li>
-        </ul>
-        <a class="btn btn-ghost" href="/pay/single">${T('pricing.single.cta')}</a>
-      </article>
-      <article class="price-card price-card-accent">
-        ${monthly.save ? `<span class="price-badge">${T('pricing.monthly.badge', { save: money(monthly.save, lang) })}</span>` : ''}
-        <h3>${h(productName('monthly', lang))}</h3>
-        ${monthly.save ? `<p class="price-old">${money(monthly.fullPrice, lang)}</p>` : ''}
-        <p class="price">${money(monthly.price, lang)}<small> ${T('pricing.monthly.per', { n: monthly.lessons })}</small></p>
-        <ul>
-          <li>${icon.check} ${T('pricing.monthly.f1', { n: monthly.lessons })}</li>
-          <li>${icon.check} ${T('pricing.monthly.f2', { n: monthly.lessons, full: money(monthly.fullPrice, lang) })}</li>
-          ${monthly.save ? `<li>${icon.check} ${T('pricing.monthly.f3', { save: money(monthly.fullPrice - monthly.price, lang) })}</li>` : ''}
-          <li>${icon.check} ${T('pricing.monthly.f4')}</li>
-        </ul>
-        <a class="btn btn-light" href="/pay/monthly">${T('pricing.monthly.cta')}</a>
-      </article>
-    </div>
-    <h3 class="packs-title">${T('pricing.packs.title')}</h3>
-    <div class="packs">
-      ${config.packages.filter((p) => p.id !== 'monthly').map((p) => `
-      <article class="pack-card">
-        <div class="pack-head"><b>${h(productName(p.id, lang))}</b>${p.save ? `<span class="tag tag-accent">−${money(p.save, lang)}</span>` : ''}</div>
-        <p class="pack-price">${money(p.price, lang)}${p.save ? ` <s>${money(p.fullPrice, lang)}</s>` : ''}</p>
-        <p class="muted small">${T('pricing.packs.perWeek', { n: p.perWeek, min: config.lessonDuration })}</p>
-        <a class="btn btn-small btn-ghost" href="/pay/${p.id}">${T('btn.pay')}</a>
-      </article>`).join('')}
-    </div>
+    ${formatSwitch('pf', lang, (f) => {
+      const one = config.singleOf(f);
+      const month = config.packagesOf(f).find((p) => p.base === 'monthly');
+      const per = f === 'individual' ? '' : ` ${T('format.perPerson')}`;
+      return `
+      <p class="fmt-lead">${T(`format.${f}.lead`, { max: config.groupMax })}</p>
+      <div class="pricing">
+        <article class="price-card">
+          <h3>${T('pricing.trial.title')}</h3>
+          <p class="price">${money(0, lang)}<small> ${T('pricing.trial.per', { min: config.trialMinutes })}</small></p>
+          <p class="muted small">${T('trial.about', { min: config.trialMinutes })}</p>
+          <ul>
+            <li>${icon.check} ${T('pricing.trial.f1')}</li>
+            <li>${icon.check} ${T('pricing.trial.f2')}</li>
+            <li>${icon.check} ${T('pricing.trial.f3')}</li>
+          </ul>
+          <a class="btn btn-ghost" href="/trial">${T('pricing.trial.cta')}</a>
+        </article>
+        <article class="price-card">
+          <h3>${h(productName(one.id, lang))}</h3>
+          <p class="price">${money(one.price, lang)}<small> ${f === 'individual' ? T('pricing.single.per', { min: config.lessonDuration }) : T('format.perPerson')}</small></p>
+          <ul>
+            ${[1, 2, 3].map((n) => `<li>${icon.check} ${T(`pricing.${f === 'individual' ? 'single' : f}.f${n}`, { min: config.lessonDuration, max: config.groupMax })}</li>`).join('')}
+          </ul>
+          <a class="btn btn-ghost" href="/pay/${one.id}">${T('pricing.single.cta')}</a>
+        </article>
+        <article class="price-card price-card-accent">
+          ${month.save ? `<span class="price-badge">${T('pricing.monthly.badge', { save: money(month.save, lang) })}</span>` : ''}
+          <h3>${h(productName(month.id, lang))}</h3>
+          ${month.save ? `<p class="price-old">${money(month.fullPrice, lang)}</p>` : ''}
+          <p class="price">${money(month.price, lang)}<small> ${T('pricing.monthly.per', { n: month.lessons })}${per}</small></p>
+          <ul>
+            <li>${icon.check} ${T('pricing.monthly.f1', { n: month.lessons, min: config.lessonDuration })}</li>
+            <li>${icon.check} ${T('pricing.monthly.f2', { n: month.lessons, full: money(month.fullPrice, lang) })}</li>
+            ${month.save ? `<li>${icon.check} ${T('pricing.monthly.f3', { save: money(month.save, lang) })}</li>` : ''}
+            <li>${icon.check} ${T(f === 'individual' ? 'pricing.monthly.f4' : `pricing.${f}.f3`)}</li>
+          </ul>
+          <a class="btn btn-light" href="/pay/${month.id}">${T('pricing.monthly.cta')}</a>
+        </article>
+      </div>
+      <h3 class="packs-title">${T('pricing.packs.title')}</h3>
+      <div class="packs">
+        ${config.packagesOf(f).filter((p) => p.base !== 'monthly').map((p) => `
+        <article class="pack-card">
+          <div class="pack-head"><b>${h(productName(p.id, lang))}</b>${p.save ? `<span class="tag tag-accent">−${money(p.save, lang)}</span>` : ''}</div>
+          <p class="pack-price">${money(p.price, lang)}${p.save ? ` <s>${money(p.fullPrice, lang)}</s>` : ''}${per ? `<small>${per}</small>` : ''}</p>
+          <p class="muted small">${T('pricing.packs.perWeek', { n: p.perWeek, min: config.lessonDuration })}</p>
+          <a class="btn btn-small btn-ghost" href="/pay/${p.id}">${T('btn.pay')}</a>
+        </article>`).join('')}
+      </div>`;
+    })}
     <p class="legal-note">${T('pricing.legal')}</p>
   </div>
 </section>
@@ -555,8 +597,20 @@ function forgot(ctx) {
 
 // ---------- Особистий кабінет ----------
 
+// Якщо оплачено заняття кількох форматів — учень обирає, на яке саме записується.
+function formatPick(formats, lang) {
+  const avail = config.FORMATS.filter((f) => formats && formats[f] > 0);
+  if (avail.length === 1) return `<input type="hidden" name="format" value="${avail[0]}">`;
+  if (avail.length < 2) return '';
+  return `
+      <div class="fmt-pick">
+        <span class="small"><b>${t(lang, 'book.formatPick')}</b></span>
+        ${avail.map((f, i) => `<label class="fmt-chip"><input type="radio" name="format" value="${f}"${i ? '' : ' checked'}> ${FORMAT_ICON[f]} ${formatLabel(f, lang)} <small>· ${formats[f]}</small></label>`).join('')}
+      </div>`;
+}
+
 // Графік годин: вільні — кнопки запису (або просто перегляд), зайняті — червоні, свій запис — лавандовий.
-function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1 }) {
+function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, formats = null }) {
   // Кілька оплачених занять — можна відмітити кілька годин і записатися одним натисканням.
   const multi = bookable && !trial && max > 1;
   const T = (key) => t(lang, key);
@@ -574,6 +628,7 @@ function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1 }) {
     <form method="post" action="/book" class="slots"${multi ? ` data-multi="${max}" data-confirm-many="${h(t(lang, 'book.confirmMany'))}" data-confirm-ok="${h(t(lang, 'confirm.book'))}"` : ''}>
       ${multi ? `<p class="small slots-hint">${t(lang, 'book.multiHint', { n: max })}</p>` : ''}
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${teacherId}">` : ''}
+      ${bookable && !trial ? formatPick(formats, lang) : ''}
       ${days.map((d) => `
         <div class="slot-day">
           <span class="slot-date">${h(capital(dayLabel(d.date, lang)))}</span>
@@ -611,7 +666,7 @@ const trialNote = (lang) => `
     <p class="small">${t(lang, 'trial.pick')}</p>
   </div>`;
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -671,7 +726,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
           ${upcoming.map((b) => `
             <div class="booking-row">
               <b>${h(capital(dayLabel(b.date, lang)))} · ${h(b.time)}</b>
-              ${b.kind === 'trial' ? `<span class="tag tag-accent">${T('trial.badge', { min: config.trialMinutes })}</span>` : ''}
+              ${b.kind === 'trial' ? `<span class="tag tag-accent">${T('trial.badge', { min: config.trialMinutes })}</span>` : formatBadge(b, lang)}
               <span class="muted small">${h(b.teacher_name)}</span>
               ${b.canCancel
                 ? `<form method="post" action="/bookings/${b.id}/cancel" data-confirm="${h(T('book.confirmCancel'))}" data-confirm-danger><button class="btn btn-small btn-ghost">${T('book.cancel')}</button></form>`
@@ -681,7 +736,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
       ${!hasSchedule ? `<p class="booking-note">${T('book.noSchedule')}</p>` : `
         ${canBook > 0 ? `<p class="small"><b>${T('book.left', { n: canBook })}</b></p>` : trial ? trialNote(lang) : trialBooked ? trialBookedNote(trialBooked, lang) : `<p class="booking-note">${T('book.payFirst')}</p>`}
         ${!hasFree(freeSlots) ? `<p class="booking-note">${T('book.noFree')}</p>` : ''}
-        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable: canBook > 0 || trial, trial: canBook <= 0 && trial, max: canBook }) : ''}`}
+        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable: canBook > 0 || trial, trial: canBook <= 0 && trial, max: canBook, formats: canByFormat }) : ''}`}
     </div>` : ''}
 
     ${teachers.length ? `
@@ -713,7 +768,11 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
         ${balance.bought ? `
           <div class="balance-num">${balance.left}</div>
           <p class="balance-caption">${T('dash.left')}</p>
-          <p class="muted small">${T('dash.stats', { bought: balance.bought, held: balance.held })}</p>`
+          <p class="muted small">${T('dash.stats', { bought: balance.bought, held: balance.held })}</p>
+          ${Object.entries(balance.byFormat || {}).some(([f, b]) => f !== 'individual' && b.bought) ? `
+          <ul class="balance-formats">
+            ${Object.entries(balance.byFormat).filter(([, b]) => b.bought).map(([f, b]) => `<li>${FORMAT_ICON[f]} ${formatLabel(f, lang)}: <b>${b.left}</b></li>`).join('')}
+          </ul>` : ''}`
         : `<p class="balance-empty">${T('dash.empty')}</p><p class="muted small">${T('dash.emptyHint')}</p>`}
         ${pendingLessons ? `
           <p class="pending-note">${h(T('dash.pendingNote', { n: lessonsLabel(pendingLessons, lang) }))}</p>
@@ -726,23 +785,29 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
       <div class="panel buy-panel">
         <span class="panel-label">${T('dash.buy')}</span>
         ${trialBooked && !balance.bought ? `<p class="small trial-free-hint">🎁 ${T('trial.noPay')}</p>` : ''}
-        <div class="buy-option">
-          <div>
-            <b>${T('product.single')}</b>
-            <span>${lessonsLabel(1, lang)} · ${config.lessonDuration} ${T('unit.min')}</span>
+        ${formatSwitch('bf', lang, (f) => {
+          const one = config.singleOf(f);
+          const per = f === 'individual' ? '' : `<small>${T('format.perPerson')}</small>`;
+          return `
+          <p class="fmt-lead small">${T(`format.${f}.lead`, { max: config.groupMax })}</p>
+          <div class="buy-option">
+            <div>
+              <b>${h(productName(one.id, lang))}</b>
+              <span>${lessonsLabel(1, lang)} · ${config.lessonDuration} ${T('unit.min')}</span>
+            </div>
+            <div class="buy-price"><b>${money(one.price, lang)}</b>${per}</div>
+            <a class="btn btn-small btn-ghost" href="/pay/${one.id}">${T('btn.pay')}</a>
           </div>
-          <div class="buy-price"><b>${money(single.price, lang)}</b></div>
-          <a class="btn btn-small btn-ghost" href="/pay/single">${T('btn.pay')}</a>
-        </div>
-        ${config.packages.map((p) => `
-        <div class="buy-option${p.id === 'monthly' ? ' buy-option-accent' : ''}">
-          <div>
-            <b>${h(productName(p.id, lang))} ${p.save ? `<span class="tag tag-accent">−${money(p.save, lang)}</span>` : ''}</b>
-            <span>${T('pricing.packs.perWeek', { n: p.perWeek, min: config.lessonDuration })}${p.id === 'monthly' ? ` · ${T('pricing.packs.best')}` : ''}</span>
-          </div>
-          <div class="buy-price">${p.save ? `<s>${money(p.fullPrice, lang)}</s>` : ''}<b>${money(p.price, lang)}</b></div>
-          <a class="btn btn-small ${p.id === 'monthly' ? 'btn-accent' : 'btn-ghost'}" href="/pay/${p.id}">${T('btn.pay')}</a>
-        </div>`).join('')}
+          ${config.packagesOf(f).map((p) => `
+          <div class="buy-option${p.base === 'monthly' ? ' buy-option-accent' : ''}">
+            <div>
+              <b>${h(productName(p.id, lang))} ${p.save ? `<span class="tag tag-accent">−${money(p.save, lang)}</span>` : ''}</b>
+              <span>${T('pricing.packs.perWeek', { n: p.perWeek, min: config.lessonDuration })}${p.base === 'monthly' ? ` · ${T('pricing.packs.best')}` : ''}</span>
+            </div>
+            <div class="buy-price">${p.save ? `<s>${money(p.fullPrice, lang)}</s>` : ''}<b>${money(p.price, lang)}</b>${per}</div>
+            <a class="btn btn-small ${p.base === 'monthly' ? 'btn-accent' : 'btn-ghost'}" href="/pay/${p.id}">${T('btn.pay')}</a>
+          </div>`).join('')}`;
+        })}
         <p class="muted small">${h(T('dash.buyLead', { phone: user.phone || T('dash.noPhone') }))}</p>
         <p class="muted small">${T('dash.consult')}</p>
         <p class="muted small">${T('checkout.legal')}</p>
@@ -759,7 +824,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
         <tbody>
           ${orders.map((o) => `
           <tr>
-            <td>${h(productName(o.product, lang))}<br><span class="muted small">№ ${o.id} · ${h(lessonsLabel(o.lessons, lang))}</span></td>
+            <td>${h(orderName(o, lang))}<br><span class="muted small">№ ${o.id} · ${h(lessonsLabel(o.lessons, lang))}</span></td>
             <td>${money(o.amount, lang)}</td>
             <td>${date(o.created_at, lang)}</td>
             <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span></td>
@@ -862,6 +927,59 @@ function trialContact(ctx, { slot, teacherId, teacherName, messengers, values = 
   return layout(ctx, { title: T('confirm.trialTitle'), body, bodyClass: 'page-auth', noindex: true });
 }
 
+// Той самий пакет в інших форматах — щоб можна було перемкнутися просто на сторінці оплати.
+function formatTabs(product, lang) {
+  return `
+    <nav class="fmt-links" aria-label="${h(t(lang, 'format.title'))}">
+      ${config.FORMATS.map((f) => {
+        const p = config.product(f === 'individual' ? product.base : `${f}_${product.base}`);
+        if (!p) return '';
+        return `<a class="fmt-link${f === product.format ? ' is-active' : ''}" href="/pay/${p.id}"${f === product.format ? ' aria-current="page"' : ''}>
+          <span aria-hidden="true">${FORMAT_ICON[f]}</span> <b>${formatLabel(f, lang)}</b> <small>${money(p.price, lang)}${f === 'individual' ? '' : ` ${t(lang, 'format.perPerson')}`}</small></a>`;
+      }).join('')}
+    </nav>`;
+}
+
+// Склад заняття: у парі — з напарником чи підібрати; у групі — скільки вас.
+function partyFields(product, lang, party = {}) {
+  const T = (key, vars) => t(lang, key, vars);
+  const names = `
+      <label class="party-names">${T('party.names')} <span class="optional">${T('form.optional')}</span>
+        <input name="party_names" maxlength="120" value="${h((party && party.names) || '')}" placeholder="${h(T('party.namesPh'))}" autocomplete="off">
+      </label>`;
+  const opt = (name, value, checked, title, text, people) => `
+        <label class="party-opt">
+          <input type="radio" name="${name}" value="${value}"${checked ? ' checked' : ''} data-people="${people}">
+          <span><b>${title}</b><small>${text}</small></span>
+        </label>`;
+  if (product.format === 'pair') {
+    const mode = (party && party.mode) || 'with';
+    return `
+    <fieldset class="party">
+      <legend>${T('party.pairTitle')}</legend>
+      <div class="party-opts">
+        ${opt('party_mode', 'with', mode === 'with', `👫 ${T('party.pairWithOpt')}`, T('party.pairWithHint', { price: money(product.price * 2, lang) }), 2)}
+        ${opt('party_mode', 'find', mode !== 'with', `🔎 ${T('party.pairFindOpt')}`, T('party.pairFindHint'), 1)}
+      </div>
+      ${names}
+    </fieldset>`;
+  }
+  if (product.format === 'group') {
+    const people = (party && party.people) || 1;
+    return `
+    <fieldset class="party">
+      <legend>${T('party.groupTitle')}</legend>
+      <div class="people-pick">
+        ${Array.from({ length: config.groupMax }, (_, i) => i + 1).map((n) => `
+        <label class="people-opt"><input type="radio" name="people" value="${n}"${n === people ? ' checked' : ''} data-people="${n}"><span>${n === 1 ? T('party.onlyMe') : n}</span></label>`).join('')}
+      </div>
+      <p class="muted small party-hint">${T('party.groupHint', { max: config.groupMax })}</p>
+      ${names}
+    </fieldset>`;
+  }
+  return '';
+}
+
 // Перед оплатою: куди з учнем зв'язуватися.
 function payContact(ctx, { product, messengers, values = {}, error }) {
   const { lang, user } = ctx;
@@ -873,8 +991,10 @@ function payContact(ctx, { product, messengers, values = {}, error }) {
   <div class="auth-card checkout">
     <p class="eyebrow">${T('checkout.eyebrow')}</p>
     <h1>${h(productName(product.id, lang))}</h1>
-    <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b>${money(product.price, lang)}</b></div>
-    <form method="post" action="/pay/${product.id}" class="form">
+    ${formatTabs(product, lang)}
+    <form method="post" action="/pay/${product.id}" class="form" data-party data-each="${product.price}">
+      ${partyFields(product, lang, values.party)}
+      <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b><span data-total>${money(product.price * ((values.party && values.party.people) || (product.format === 'pair' ? 2 : 1)), lang)}</span></b></div>
       ${messengerFields(lang, { messengers, method, value, error, lead: T('pay.contactLead') })}
       <button class="btn btn-accent btn-block" type="submit">${T('pay.continue')}</button>
     </form>
@@ -911,11 +1031,14 @@ function checkout(ctx, { product, order, mode }) {
 <section class="auth">
   <div class="auth-card checkout">
     <p class="eyebrow">${T('checkout.eyebrow')}</p>
-    <h1>${h(productName(product.id, lang))}</h1>
+    <h1>${h(productName(order.product, lang))}</h1>
     <div class="checkout-row"><span>${T('checkout.student')}</span><b>${h(user.name)}<br><span class="muted small">${h(user.email)}</span></b></div>
     <div class="checkout-row"><span>${T('checkout.number')}</span><b>№ ${order.id}</b></div>
     ${order.contact ? `<div class="checkout-row"><span>${T('pay.contactShort')}</span><b>${h(order.contact)}</b></div>` : ''}
     <div class="checkout-row"><span>${T('checkout.lessons')}</span><b>${h(lessonsLabel(order.lessons, lang))} · ${config.lessonDuration} ${T('unit.min')}</b></div>
+    ${order.format && order.format !== 'individual' ? `
+    <div class="checkout-row"><span>${T('checkout.format')}</span><b>${FORMAT_ICON[order.format]} ${h(formatParty(order, lang))}</b></div>
+    ${(order.people || 1) > 1 ? `<div class="checkout-row"><span>${T('checkout.perPerson')}</span><b>${money(product ? product.price : order.amount / order.people, lang)} × ${order.people}</b></div>` : ''}` : ''}
     ${product && product.save ? `<div class="checkout-row"><span>${T('checkout.discount')}</span><b>${money(product.save, lang)} (<s>${money(product.fullPrice, lang)}</s>)</b></div>` : ''}
     <div class="checkout-row checkout-total"><span>${T('checkout.total')}</span><b>${money(order.amount, lang)}</b></div>
     ${action}
@@ -1304,7 +1427,7 @@ function ordersTable(orders, lang) {
             <td>${o.id}</td>
             <td>${h(o.user_name)}<br><span class="muted small">${h(o.user_email)}</span></td>
             <td class="nowrap">${tel(o.user_phone)}${o.contact ? `<br><span class="small">${h(o.contact)}</span>` : ''}</td>
-            <td>${h(productName(o.product, lang))}<br><span class="muted small">${h(lessonsLabel(o.lessons, lang))}</span></td>
+            <td>${h(orderName(o, lang))}<br><span class="muted small">${h(lessonsLabel(o.lessons, lang))}</span></td>
             <td class="nowrap"><b>${money(o.amount, lang)}</b></td>
             <td class="nowrap">${dateTime(o.created_at, lang)}</td>
             <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span></td>
@@ -1521,6 +1644,8 @@ function adminSettings(ctx, { values, counts, notice, error }) {
           ${field('pack4Price', { type: 'number' })}
           ${field('pack12Price', { type: 'number' })}
           ${field('pack16Price', { type: 'number' })}
+          ${field('pairPrice', { type: 'number', hint: 'admin.settings.perPersonHint' })}
+          ${field('groupPrice', { type: 'number', hint: 'admin.settings.perPersonHint' })}
         </div>
         <p class="muted small">${T('admin.settings.pricePreview', { single: money(single.price, lang), packs: config.packages.map((p) => `${lessonsLabel(p.lessons, lang)} — ${money(p.price, lang)}`).join('; ') })}</p>
       </div>
@@ -1616,7 +1741,7 @@ function studentsList(students, lang) {
 }
 
 // Сторінка «Вільний час» викладача.
-function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, trial, trialBooked, isMine }) {
+function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, canByFormat = {}, trial, trialBooked, isMine }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -1666,7 +1791,7 @@ function schedulePage(ctx, { teacher, hasSchedule, freeSlots, student, canBook, 
       ${note}
       ${!hasSchedule ? `<p class="booking-note">${T('schedule.empty')}</p>` : `
         ${!hasFree(freeSlots) ? `<p class="booking-note">${T('book.noFree')}</p>` : ''}
-        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable, teacherId: teacher.id, trial: student && canBook <= 0 && trial, max: canBook }) : ''}`}
+        ${freeSlots.length ? slotGrid(freeSlots, lang, { bookable, teacherId: teacher.id, trial: student && canBook <= 0 && trial, max: canBook, formats: canByFormat }) : ''}`}
     </div>
   </div>
 </section>`;
@@ -1682,7 +1807,7 @@ function bookingsTable(list, lang, { showTeacher }) {
         <tbody>
           ${list.map((b) => `
           <tr>
-            <td class="nowrap"><b>${h(capital(dayLabel(b.date, lang)))}</b> · ${h(b.time)}${b.kind === 'trial' ? `<br><span class="tag tag-accent">${t(lang, 'trial.badge', { min: config.trialMinutes })}</span>` : ''}</td>
+            <td class="nowrap"><b>${h(capital(dayLabel(b.date, lang)))}</b> · ${h(b.time)}${b.kind === 'trial' ? `<br><span class="tag tag-accent">${t(lang, 'trial.badge', { min: config.trialMinutes })}</span>` : b.format && b.format !== 'individual' ? `<br>${formatBadge(b, lang)}` : ''}</td>
             <td>${h(b.student_name)}<br><span class="muted small">${h(b.student_email)}</span></td>
             <td class="nowrap">${tel(b.student_phone)}${b.contact ? `<br><span class="small">${h(b.contact)}</span>` : ''}</td>
             ${showTeacher ? `<td>${h(b.teacher_name)}</td>` : ''}
@@ -1774,6 +1899,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts }) {
 }
 
 module.exports = {
+  orderName, formatParty, formatBadge,
   home, thanks, authPage, teacherReviews, advent, adventLive, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
   adminOverview, adminRequests, adminOrders, adminStudents, adminTeachers, adminReviews, adminSettings,
   teacherHome, adminSchedule, schedulePage, payContact, verifyPhone, trialContact,

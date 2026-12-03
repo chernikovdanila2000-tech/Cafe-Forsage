@@ -747,3 +747,77 @@ ul.advent-list { list-style: none; padding-left: 0; }
   .advent-banner-inner { flex-direction: column; align-items: flex-start; padding: 26px 22px; }
   .advent-hero { padding: 48px 0 44px; }
 }
+
+/* ---------- Формати: індивідуально / у парі / у групі ---------- */
+.fmt { position: relative; }
+.fmt-in { position: absolute; opacity: 0; pointer-events: none; }
+.fmt-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 720px; margin: 0 auto 28px; padding: 6px; background: var(--tint); border-radius: 20px; }
+.fmt-tab { display: grid; justify-items: center; gap: 2px; padding: 12px 10px; border-radius: 15px; cursor: pointer; text-align: center; color: var(--ink-soft); transition: background .2s, color .2s, box-shadow .2s; }
+.fmt-tab:hover { background: rgba(255, 255, 255, .6); }
+.fmt-ico { font-size: 1.35rem; line-height: 1; }
+.fmt-tab b { font-size: .98rem; }
+.fmt-tab small { font-size: .78rem; color: var(--muted); }
+.fmt-panel { display: none; animation: fmt-in .25s ease; }
+.fmt-in-individual:checked ~ .fmt-panel-individual,
+.fmt-in-pair:checked ~ .fmt-panel-pair,
+.fmt-in-group:checked ~ .fmt-panel-group { display: block; }
+.fmt-in-individual:checked ~ .fmt-tabs .fmt-tab-individual,
+.fmt-in-pair:checked ~ .fmt-tabs .fmt-tab-pair,
+.fmt-in-group:checked ~ .fmt-tabs .fmt-tab-group { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.fmt-in-individual:focus-visible ~ .fmt-tabs .fmt-tab-individual,
+.fmt-in-pair:focus-visible ~ .fmt-tabs .fmt-tab-pair,
+.fmt-in-group:focus-visible ~ .fmt-tabs .fmt-tab-group { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fmt-lead { text-align: center; max-width: 620px; margin: 0 auto 28px; color: var(--ink-soft); }
+.fmt-lead.small { margin-bottom: 16px; font-size: .9rem; }
+.panel .fmt-tabs { margin-bottom: 16px; }
+.panel .fmt-panel { display: none; }
+.panel .fmt-in-individual:checked ~ .fmt-panel-individual,
+.panel .fmt-in-pair:checked ~ .fmt-panel-pair,
+.panel .fmt-in-group:checked ~ .fmt-panel-group { display: grid; gap: 12px; }
+.buy-price small { display: block; font-size: .72rem; color: var(--muted); text-align: right; }
+@keyframes fmt-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) {
+  .fmt-tabs { gap: 4px; padding: 4px; }
+  .fmt-tab { padding: 10px 4px; }
+  .fmt-tab b { font-size: .86rem; }
+  .fmt-tab small { font-size: .7rem; }
+}
+
+.tag-format { background: var(--accent-soft); color: var(--accent-dark); white-space: normal; }
+.balance-formats { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.balance-formats li { font-size: .85rem; background: var(--tint); padding: 4px 12px; border-radius: 999px; }
+
+/* Оплата: перемикач формату й склад */
+.fmt-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 5px; background: var(--tint); border-radius: 16px; margin: 6px 0 20px; }
+.fmt-link { display: grid; justify-items: center; gap: 0; padding: 8px 4px; border-radius: 12px; text-decoration: none; text-align: center; font-size: .85rem; color: var(--ink-soft); line-height: 1.3; }
+.fmt-link small { color: var(--muted); font-size: .72rem; }
+.fmt-link:hover { background: rgba(255, 255, 255, .6); }
+.fmt-link.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.party { border: 0; padding: 0; margin: 0 0 4px; display: grid; gap: 12px; min-width: 0; }
+.party legend { font-weight: 700; margin-bottom: 10px; padding: 0; }
+.party-opts { display: grid; gap: 10px; }
+.party-opt, .form label.party-opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; transition: border-color .2s, background .2s; }
+.party-opt input { accent-color: var(--accent); margin-top: 4px; flex: none; }
+.party-opt span { display: grid; gap: 2px; }
+.party-opt small { color: var(--muted); font-size: .84rem; font-weight: 400; }
+.party-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.people-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.people-opt, .form label.people-opt { position: relative; cursor: pointer; display: block; }
+.people-opt input { position: absolute; opacity: 0; }
+.people-opt span { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; font-weight: 700; transition: background .15s, border-color .15s, color .15s; }
+.people-opt input:checked + span { border-color: var(--accent); background: var(--accent); color: #fff; }
+.people-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.party-hint { margin: 0; }
+.party:has(input[name="party_mode"][value="find"]:checked) .party-names,
+.party:has(input[name="people"][value="1"]:checked) .party-names { display: none; }
+form[data-party] .checkout-total { margin-bottom: 8px; }
+
+/* Запис: вибір формату заняття */
+.fmt-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.fmt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1.5px solid var(--line); border-radius: 999px; cursor: pointer; font-size: .9rem; }
+.fmt-chip input { accent-color: var(--accent); }
+.fmt-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.form .party-opt input, .form .people-opt input { width: auto; padding: 0; border: 0; box-shadow: none; }
+.party-names .optional { font-weight: 400; color: var(--muted); }
+.form label.party-names { display: block; }
+.form label.party-names input { margin-top: 8px; }

@@ -16,6 +16,9 @@ const EDITABLE = {
   pack4Price: ['PACK4_PRICE', '1300'],
   pack12Price: ['PACK12_PRICE', '3900'],
   pack16Price: ['PACK16_PRICE', '5100'],
+  // Парні й групові заняття — ціна за одне заняття з кожного учасника.
+  pairPrice: ['PAIR_PRICE', '270'],
+  groupPrice: ['GROUP_PRICE', '200'],
   paymentUrl: ['PAYMENT_URL', ''],
   paymentDetails: ['PAYMENT_DETAILS', ''],
   legalSeller: ['LEGAL_SELLER', ''],
@@ -111,6 +114,47 @@ const config = {
   get packages() {
     const p = this.products;
     return [p.pack4, p.monthly, p.pack12, p.pack16];
+  },
+
+  // Формати занять: індивідуально, у парі, у групі. Ціна парних і групових — з кожного учасника.
+  FORMATS: ['individual', 'pair', 'group'],
+  groupMax: 6,
+  get pairPrice() { return number('pairPrice', 1, 100000); },
+  get groupPrice() { return number('groupPrice', 1, 100000); },
+  formatPrice(format) {
+    return format === 'pair' ? this.pairPrice : format === 'group' ? this.groupPrice : this.lessonPrice;
+  },
+  // Товари з форматом: індивідуальні мають старі id (single, pack4, monthly…), парні — pair_…, групові — group_….
+  // Знижка абонементів парних і групових така сама, як в індивідуальних (округлено до 10 ₴).
+  get allProducts() {
+    const base = this.products;
+    const result = {};
+    for (const format of this.FORMATS) {
+      const each = this.formatPrice(format);
+      for (const p of Object.values(base)) {
+        const id = format === 'individual' ? p.id : `${format}_${p.id}`;
+        if (format === 'individual') { result[id] = { ...p, format, base: p.id }; continue; }
+        const fullPrice = p.lessons * each;
+        const price = p.lessons === 1 ? each : Math.max(Math.round((fullPrice * (p.price / p.fullPrice)) / 10) * 10, 1);
+        result[id] = {
+          id, base: p.id, format, lessons: p.lessons, perWeek: p.perWeek, fullPrice, price,
+          each: Math.round((price / p.lessons) * 100) / 100, save: Math.max(fullPrice - price, 0),
+        };
+      }
+    }
+    return result;
+  },
+  product(id) {
+    const all = this.allProducts;
+    return Object.hasOwn(all, id) ? all[id] : null;
+  },
+  packagesOf(format) {
+    const all = this.allProducts;
+    const prefix = format === 'individual' ? '' : `${format}_`;
+    return ['pack4', 'monthly', 'pack12', 'pack16'].map((id) => all[prefix + id]);
+  },
+  singleOf(format) {
+    return this.allProducts[format === 'individual' ? 'single' : `${format}_single`];
   },
 
   // Реквізити для оферти й політики конфіденційності.

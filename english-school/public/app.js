@@ -124,3 +124,17 @@ if (verifyWait) {
   setTimeout(check, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 }
+
+// Оплата пари/групи: підсумок змінюється, коли учень обирає, скільки вас.
+document.querySelectorAll('form[data-party]').forEach((form) => {
+  const each = Number(form.dataset.each);
+  const out = form.querySelector('[data-total]');
+  if (!out || !each) return;
+  const update = () => {
+    const picked = form.querySelector('input[data-people]:checked');
+    if (!picked) return;
+    const sum = each * Number(picked.dataset.people);
+    out.textContent = out.textContent.replace(/^[\d\s ., ]+/, `${sum.toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'uk-UA')} `);
+  };
+  form.addEventListener('change', update);
+});
