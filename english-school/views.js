@@ -24,7 +24,7 @@ const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
   booked: 'success', booking_short: 'error', booking_paid: 'info', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
-  review_sent: 'success', review_short: 'error', review_wait: 'info',
+  review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
@@ -225,7 +225,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=32">
+<link rel="stylesheet" href="/styles.css?v=33">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -278,7 +278,7 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=12" defer></script>
+<script src="/app.js?v=13" defer></script>
 </body>
 </html>`;
 }
@@ -870,7 +870,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
             <td>${h(orderName(o, lang))}<br><span class="muted small">№ ${o.id} · ${h(lessonsLabel(o.lessons, lang))}</span></td>
             <td>${money(o.amount, lang)}</td>
             <td>${date(o.created_at, lang)}</td>
-            <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span></td>
+            <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span>${o.status === 'pending' && o.receipt ? `<br><span class="tag tag-paid">🧾 ${T('receipt.pending')}</span>` : ''}</td>
             <td class="actions">${o.status === 'pending' ? `<a class="btn btn-small btn-ghost" href="/checkout/${o.id}">${T('btn.pay')}</a>${cancelOrderButton(o, lang)}` : ''}</td>
           </tr>`).join('')}
         </tbody>
@@ -1060,7 +1060,21 @@ function payContact(ctx, { product, messengers, values = {}, error, qty = 1 }) {
   return layout(ctx, { title: T('checkout.eyebrow'), body, bodyClass: 'page-auth', noindex: true });
 }
 
-function checkout(ctx, { product, order, mode }) {
+// Форма «Завантажити квитанцію»: велика кнопка-зона, назва обраного файлу, надсилання.
+function receiptForm(order, lang, replace = false) {
+  const T = (key) => t(lang, key);
+  return `
+    <form method="post" action="/checkout/${order.id}/receipt" enctype="multipart/form-data" class="receipt-form" data-receipt>
+      <label class="receipt-drop">
+        <input type="file" name="receipt" accept="image/*,application/pdf" required>
+        <span class="receipt-drop-ico" aria-hidden="true">📎</span>
+        <span class="receipt-drop-text"><b data-receipt-name>${T(replace ? 'receipt.pickNew' : 'receipt.pick')}</b><small>${T('receipt.types')}</small></span>
+      </label>
+      <button class="btn btn-accent btn-block" type="submit">${T('receipt.send')}</button>
+    </form>`;
+}
+
+function checkout(ctx, { product, order, mode, night = false }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   let action;
@@ -1075,8 +1089,22 @@ function checkout(ctx, { product, order, mode }) {
     <p class="checkout-label">${T('checkout.details')}</p>
     <div class="pay-details">${h(config.paymentDetails)}</div>
     <p class="small">${T('checkout.purpose', { id: order.id })}</p>
-    <p class="muted small">${T('checkout.after')}</p>
-    <a class="btn btn-accent btn-block" href="/payment/success">${T('checkout.done')}</a>`;
+    ${order.receipt ? `
+    <div class="receipt-ok" role="status">
+      <span class="receipt-ok-ico" aria-hidden="true">${night ? '🌙' : '✅'}</span>
+      <div>
+        <b>${T('receipt.thanks')}</b>
+        <p class="small">${T(night ? 'receipt.night' : 'receipt.day')}</p>
+      </div>
+    </div>
+    <a class="btn btn-accent btn-block" href="/dashboard">${T('checkout.done')}</a>
+    <details class="receipt-replace">
+      <summary>${T('receipt.replace')}</summary>
+      ${receiptForm(order, lang, true)}
+    </details>` : `
+    <p class="checkout-label">${T('receipt.step')}</p>
+    ${receiptForm(order, lang)}
+    <p class="muted small">${T('receipt.why')}</p>`}`;
   } else {
     action = `
     <div class="flash flash-success">${T('checkout.manual')}</div>
@@ -1479,14 +1507,15 @@ function ordersTable(orders, lang) {
         <thead><tr><th>№</th><th>${T('admin.col.student')}</th><th>${T('admin.col.phone')}</th><th>${T('admin.col.product')}</th><th>${T('admin.col.amount')}</th><th>${T('admin.col.date')}</th><th>${T('admin.col.status')}</th><th></th></tr></thead>
         <tbody>
           ${orders.map((o) => `
-          <tr class="${o.status === 'pending' ? 'row-new' : ''}">
+          <tr class="${o.status === 'pending' ? 'row-new' : ''}${o.status === 'pending' && o.receipt ? ' row-receipt' : ''}">
             <td>${o.id}</td>
             <td>${h(o.user_name)}<br><span class="muted small">${h(o.user_email)}</span></td>
             <td class="nowrap">${tel(o.user_phone)}${o.contact ? `<br><span class="small">${h(o.contact)}</span>` : ''}</td>
             <td>${h(orderName(o, lang))}<br><span class="muted small">${h(lessonsLabel(o.lessons, lang))}</span></td>
             <td class="nowrap"><b>${money(o.amount, lang)}</b></td>
             <td class="nowrap">${dateTime(o.created_at, lang)}</td>
-            <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span></td>
+            <td><span class="pill pill-${h(o.status)}">${h(paymentStatus(o.status, lang))}</span>${o.receipt ? `
+              <a class="receipt-link" href="/admin/receipts/${o.id}" target="_blank" rel="noopener">${/\.pdf$/i.test(o.receipt) ? '<span class="receipt-pdf">PDF</span>' : `<img src="/admin/receipts/${o.id}" alt="" loading="lazy">`}<span>🧾 ${T('receipt.open')}<br><small class="muted">${dateTime(o.receipt_at, lang)}</small></span></a>` : ''}</td>
             <td class="actions">${o.status === 'pending' ? `
               <form method="post" action="/admin/orders/${o.id}/confirm"><button class="btn btn-small btn-dark">${T('admin.confirm')}</button></form>
               <form method="post" action="/admin/orders/${o.id}/cancel"><button class="btn btn-small btn-ghost">${T('admin.cancel')}</button></form>` : ''}
@@ -1539,7 +1568,8 @@ function adminRequests(ctx, { requests, counts }) {
 
 function adminOrders(ctx, { orders, counts }) {
   const T = (key) => t(ctx.lang, key);
-  const content = `<p class="admin-hint">${T('admin.orders.hint')}</p>${ordersTable(orders, ctx.lang)}`;
+  const withReceipt = orders.filter((o) => o.status === 'pending' && o.receipt).length;
+  const content = `<p class="admin-hint">${T('admin.orders.hint')}</p>${withReceipt ? `<div class="flash flash-info">🧾 ${t(ctx.lang, 'receipt.adminWaiting', { n: withReceipt })}</div>` : ''}${ordersTable(orders, ctx.lang)}`;
   return adminLayout(ctx, 'orders', { title: T('admin.orders.title'), content, counts });
 }
 

@@ -19,6 +19,9 @@ fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 // Завантажені фото викладачів лежать поруч із базою — на тому ж постійному диску.
 const UPLOADS_DIR = path.join(path.dirname(DB_PATH), 'uploads');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+// Квитанції про оплату — окремо від публічних фото, віддаються лише адміністратору.
+const RECEIPTS_DIR = path.join(path.dirname(DB_PATH), 'receipts');
+fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
 // Чат прибрано: видаляємо файли, що лишилися від нього.
 fs.rmSync(path.join(path.dirname(DB_PATH), 'chat-files'), { recursive: true, force: true });
 const db = new DatabaseSync(DB_PATH);
@@ -144,6 +147,9 @@ addColumn('bookings', 'kind', "TEXT NOT NULL DEFAULT 'lesson'");
 addColumn('users', 'contact_method', 'TEXT');
 addColumn('users', 'contact_value', 'TEXT');
 addColumn('orders', 'contact', 'TEXT');
+// Квитанція про оплату, яку учень завантажив на сайті.
+addColumn('orders', 'receipt', 'TEXT');
+addColumn('orders', 'receipt_at', 'TEXT');
 // auto = 1 — заявку на оплату створив сайт сам, коли учень забронював час без оплати.
 addColumn('orders', 'auto', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bookings', 'contact', 'TEXT');
@@ -356,11 +362,14 @@ const orders = {
   forUser(userId) {
     return db.prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC, id DESC').all(userId);
   },
+  setReceipt(id, file) {
+    db.prepare("UPDATE orders SET receipt = ?, receipt_at = datetime('now') WHERE id = ?").run(file, id);
+  },
   all() {
     return db.prepare(`
       SELECT o.*, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
       FROM orders o JOIN users u ON u.id = o.user_id
-      ORDER BY (o.status = 'pending') DESC, o.created_at DESC, o.id DESC
+      ORDER BY (o.status = 'pending') DESC, (o.receipt IS NOT NULL AND o.status = 'pending') DESC, o.created_at DESC, o.id DESC
     `).all();
   },
 };
@@ -658,4 +667,4 @@ function ensureAdmin() {
   }
 }
 
-module.exports = { schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
+module.exports = { schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };

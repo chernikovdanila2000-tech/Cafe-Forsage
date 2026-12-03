@@ -138,3 +138,14 @@ document.querySelectorAll('form[data-party]').forEach((form) => {
   };
   form.addEventListener('change', update);
 });
+
+// Квитанція: показуємо назву обраного файлу.
+document.querySelectorAll('form[data-receipt]').forEach((form) => {
+  const input = form.querySelector('input[type=file]');
+  const name = form.querySelector('[data-receipt-name]');
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    form.querySelector('.receipt-drop').classList.toggle('has-file', Boolean(file));
+    if (file && name) name.textContent = `✓ ${file.name}`;
+  });
+});

@@ -873,7 +873,7 @@ app.get('/checkout/:id', requireUser, (req, res) => {
     }
   }
   const mode = config.demoPayments ? 'demo' : config.paymentDetails ? 'details' : 'manual';
-  res.send(views.checkout(ctx(req), { product, order, mode }));
+  res.send(views.checkout(ctx(req), { product, order, mode, night: schoolNight() }));
 });
 
 // Учень скасовує своє неоплачене замовлення.
@@ -900,6 +900,54 @@ app.post('/pay/demo/:orderId', requireUser, (req, res) => {
 });
 
 // Адреса повернення після оплати — вкажіть її в налаштуваннях платіжного сервісу.
+// ---------- Квитанція про оплату ----------
+// Учень платить за реквізитами й завантажує квитанцію на сторінці замовлення; адміністратор бачить її в «Замовленнях»
+// і підтверджує оплату. Автоматично не підтверджуємо: квитанцію легко підробити.
+const RECEIPT_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
+const receiptUpload = multer({
+  storage: multer.diskStorage({
+    destination: db.RECEIPTS_DIR,
+    filename: (req, file, cb) => cb(null, `${crypto.randomBytes(16).toString('hex')}${RECEIPT_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5 },
+  fileFilter: (req, file, cb) => cb(null, Boolean(RECEIPT_TYPES[file.mimetype])),
+}).single('receipt');
+
+// Ніч у школі (за Києвом): 23:00–9:00 — оплату підтвердимо зранку.
+function schoolNight() {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  return hour >= 23 || hour < 9;
+}
+
+app.post('/checkout/:id/receipt', requireUser, (req, res) => {
+  receiptUpload(req, res, (err) => {
+    const order = db.orders.byId(Number(req.params.id));
+    const drop = () => req.file && fs.rm(req.file.path, { force: true }, () => {});
+    if (!order || order.user_id !== req.user.id) { drop(); return notFound(req, res); }
+    if (order.status !== 'pending') { drop(); return res.redirect('/dashboard'); }
+    if (err || !req.file) { drop(); return res.redirect(`/checkout/${order.id}?msg=receipt_bad`); }
+    if (order.receipt) fs.rm(path.join(db.RECEIPTS_DIR, path.basename(order.receipt)), { force: true }, () => {});
+    db.orders.setReceipt(order.id, req.file.filename);
+    const esc = (x) => String(x ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    notify.send([
+      `🧾 <b>Квитанція про оплату</b>${order.receipt ? ' (замінено)' : ''} — замовлення № ${order.id}`,
+      `${esc(views.orderName(order, 'uk'))}, ${order.amount} ₴`,
+      `${esc(req.user.name)} · ${esc(req.user.phone || req.user.email)}`,
+      config.siteUrl && `Перевірити й підтвердити: ${config.siteUrl}/admin/orders`,
+    ].filter(Boolean));
+    res.redirect(`/checkout/${order.id}?msg=receipt_sent`);
+  });
+});
+
+// Квитанцію бачить лише адміністратор.
+app.get('/admin/receipts/:id', requireUser, (req, res) => {
+  if (!req.user.is_admin) return notFound(req, res);
+  const order = db.orders.byId(Number(req.params.id));
+  if (!order || !order.receipt) return notFound(req, res);
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(path.join(db.RECEIPTS_DIR, path.basename(order.receipt)));
+});
+
 app.get('/payment/success', requireUser, (req, res) => res.redirect('/dashboard?msg=payment_pending'));
 
 // ---------- Адмін-панель ----------

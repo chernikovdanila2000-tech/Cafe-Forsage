@@ -839,3 +839,24 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 
 .tag-paid { background: var(--success-soft); color: var(--success); }
 .slot small { white-space: nowrap; }
+
+/* Квитанція про оплату */
+.receipt-form { display: grid; gap: 10px; margin: 6px 0 10px; }
+.receipt-drop { position: relative; display: flex; align-items: center; gap: 14px; padding: 18px; border: 2px dashed #cfc3df; border-radius: 16px; background: var(--tint); cursor: pointer; transition: border-color .15s, background .15s; }
+.receipt-drop:hover, .receipt-drop:focus-within { border-color: var(--accent); background: var(--accent-soft); }
+.receipt-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.receipt-drop-ico { font-size: 1.6rem; line-height: 1; }
+.receipt-drop-text { display: grid; gap: 2px; min-width: 0; }
+.receipt-drop-text b { overflow-wrap: anywhere; }
+.receipt-drop-text small { color: var(--muted); font-size: .8rem; }
+.receipt-drop.has-file { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.receipt-ok { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 16px; background: var(--success-soft); color: var(--ink); margin: 10px 0 14px; }
+.receipt-ok-ico { font-size: 1.6rem; line-height: 1.1; }
+.receipt-ok p { margin: 4px 0 0; color: var(--ink-soft); }
+.receipt-replace { margin-top: 14px; font-size: .9rem; }
+.receipt-replace summary { cursor: pointer; color: var(--muted); }
+.receipt-replace[open] summary { margin-bottom: 8px; }
+.receipt-link { display: flex; align-items: center; gap: 8px; margin-top: 8px; text-decoration: none; font-size: .85rem; }
+.receipt-link img, .receipt-pdf { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.receipt-pdf { display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); font-size: .7rem; font-weight: 800; }
+.row-receipt td { background: #f3f9f5; }
