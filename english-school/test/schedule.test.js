@@ -149,28 +149,30 @@ test('учень записується; час зникає для інших; 
   assert.match(plain((await admin.request('/admin/schedule')).text), /Максим.*Олександра/);
 });
 
-test('скасування: учень — не пізніше ніж за 24 год', async () => {
+test('скасування: оплачене — лише перенести; бронь — не пізніше ніж за 24 год; викладач і адмін — будь-коли', async () => {
   const slots = slotsOf((await other.request('/dashboard')).text);
   await other.request('/book', { method: 'POST', form: { slot: slots[0] } }); // найближчий — менше ніж за 24 год
   await other.request('/book', { method: 'POST', form: { slot: slots[slots.length - 1] } }); // через ~2 тижні
   const dash = (await other.request('/dashboard')).text;
-  const cancelIds = [...dash.matchAll(/\/bookings\/(\d+)\/cancel/g)].map((m) => m[1]);
-  assert.equal(cancelIds.length, 1, 'скасувати можна лише далекий запис');
-  assert.match(plain(dash), /Скасувати можна не пізніше ніж за 24 год/);
+  // Обидва заняття оплачені (абонемент) — кнопки «Скасувати» немає, лише перенесення за домовленістю.
+  assert.equal([...dash.matchAll(/\/bookings\/(\d+)\/cancel/g)].length, 0);
+  assert.match(plain(dash), /Оплачене — перенести можна за домовленістю з викладачем/);
 
-  // Спроба скасувати близький запис напряму — відмова.
   const rows = (await admin.request('/admin/schedule')).text.split('<tr>').filter((row) => row.includes('Софія'));
-  const nearId = rows.map((row) => row.match(/\/bookings\/(\d+)\/cancel/)[1]).find((id) => !cancelIds.includes(id));
-  const late = await other.request(`/bookings/${nearId}/cancel`, { method: 'POST' });
-  assert.match(late.location, /booking_too_late/);
-
-  const ok = await other.request(`/bookings/${cancelIds[0]}/cancel`, { method: 'POST' });
-  assert.match(ok.location, /booking_cancelled/);
+  const [nearId, farId] = rows.map((row) => row.match(/\/bookings\/(\d+)\/cancel/)[1]);
+  const paid = await other.request(`/bookings/${farId}/cancel`, { method: 'POST' });
+  assert.match(paid.location, /booking_paid/);
   // Чужий запис скасувати не можна.
   assert.equal((await student.request(`/bookings/${nearId}/cancel`, { method: 'POST' })).status, 404);
-  // Викладач може скасувати свій запис у будь-який час.
+  // Викладач може скасувати свій запис у будь-який час, адміністратор — будь-який.
   const byTeacher = await teacher.request(`/bookings/${nearId}/cancel`, { method: 'POST' });
   assert.match(byTeacher.location, /teacher\.bookingCancelled/);
+  const byAdmin = await admin.request(`/bookings/${farId}/cancel`, { method: 'POST' });
+  assert.match(byAdmin.location, /admin\.bookingCancelled/);
+  // Записи зникли — учень може записатися знову.
+  const after = (await other.request('/dashboard')).text;
+  assert.doesNotMatch(plain(after), /Мої заняття/);
+  assert.ok(slotsOf(after).length > 0);
 });
 
 test('пробний — лише якщо занять ще не було (навіть після скасування звичайного запису)', async () => {

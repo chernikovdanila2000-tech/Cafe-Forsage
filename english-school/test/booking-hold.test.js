@@ -134,3 +134,29 @@ test('пробний займає 30 хв: після нього звільня�
   const tooShort = await a.request('/book', { method: 'POST', form: { slot: `${day}|18:30`, contact_method: 'telegram', contact_value: '@ira' } });
   assert.match(tooShort.location, /booking_short/);
 });
+
+test('адмін скасовує заявку на оплату — бронь знімається, учень може записатися знову', async () => {
+  const u = makeBrowser(site.base);
+  await u.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.2.1' }, form: { name: 'Марта', email: 'marta@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  await u.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });
+  const free = slotsOf((await u.request('/dashboard')).text);
+  const form = new URLSearchParams([free.at(-12), free.at(-9), free.at(-7), free.at(-3)].map((v) => ['slot', v]));
+  form.append('contact_method', 'telegram'); form.append('contact_value', '@marta');
+  await u.request('/book', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const full = (await u.request('/dashboard')).text;
+  assert.match(plain(full), /У вас уже 4 записи/);
+  // Учень може сам зняти неоплачену бронь (далі ніж за добу), а оплачене — ні.
+  assert.equal([...full.matchAll(/\/bookings\/(\d+)\/cancel/g)].length, 4);
+
+  const orders = (await admin.request('/admin/orders')).text;
+  const row = orders.split('<tr>').find((r) => r.includes('Марта') && r.includes('× 3'));
+  const id = row.match(/\/admin\/orders\/(\d+)\/cancel/)[1];
+  site.telegram.messages.length = 0;
+  await admin.request(`/admin/orders/${id}/cancel`, { method: 'POST' });
+  const after = plain((await u.request('/dashboard')).text);
+  assert.equal((after.match(/очікує оплати/g) || []).length, 0, 'бронь знято');
+  assert.match(after, /Пробний · 30 хв/, 'пробний лишається');
+  assert.match(after, /Можна забронювати ще 3 год/);
+  await new Promise((res) => setTimeout(res, 200));
+  assert.ok(site.telegram.messages.some((m) => m.includes(`Заявку № ${id} скасовано`) && m.includes('знято бронь')));
+});

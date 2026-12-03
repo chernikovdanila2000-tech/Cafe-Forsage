@@ -23,7 +23,7 @@ const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
-  booked: 'success', booking_short: 'error', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
+  booked: 'success', booking_short: 'error', booking_paid: 'info', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
   review_sent: 'success', review_short: 'error', review_wait: 'info',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
@@ -769,7 +769,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
               <span class="muted small">${h(b.teacher_name)}</span>
               ${b.canCancel
                 ? `<form method="post" action="/bookings/${b.id}/cancel" data-confirm="${h(T('book.confirmCancel'))}" data-confirm-danger><button class="btn btn-small btn-ghost">${T('book.cancel')}</button></form>`
-                : `<span class="muted small">${T('book.cancelLate')}</span>`}
+                : `<span class="muted small">${T(b.paid ? 'book.paidMove' : 'book.cancelLate')}</span>`}
             </div>`).join('')}
         </div>` : ''}
       ${payRequest(upcoming, lang)}

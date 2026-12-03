@@ -583,6 +583,21 @@ const holdLines = (changed) => changed.map((r) => (r.order
   : `🧾 Заявку на оплату (${t('uk', `format.${r.format}`)}) скасовано — неоплачених записів немає`))
   .concat(changed.some((r) => r.order) && config.siteUrl ? [`Підтвердити оплату: ${config.siteUrl}/admin/orders`] : []);
 
+// Неоплачена бронь, яку покриває автоматична заявка на оплату (того ж формату).
+function holdOf(order) {
+  if (!order || !order.auto) return [];
+  const upcoming = db.bookings.upcoming({ from: slots.now(), studentId: order.user_id });
+  const unpaid = unpaidIds(order.user_id, upcoming);
+  return upcoming.filter((b) => unpaid.has(b.id) && (b.format || 'individual') === (order.format || 'individual'));
+}
+// Скасовує цю бронь (заявку вже скасовано) і повертає список знятих записів.
+function releaseHold(order) {
+  const list = holdOf(order);
+  list.forEach((b) => db.bookings.cancel(b.id));
+  syncHoldOrders(order.user_id);
+  return list;
+}
+
 // Позначає неоплачені записи в будь-якому списку (кабінет викладача, адмінка).
 function withPayState(list) {
   const cache = new Map();
@@ -596,7 +611,12 @@ function withPayState(list) {
 function bookingInfo(user) {
   const list = db.bookings.upcoming({ from: slots.now(), studentId: user.id });
   const unpaid = unpaidIds(user.id, list);
-  const upcoming = list.map((b) => ({ ...b, canCancel: slots.canCancel(b), unpaid: unpaid.has(b.id) }));
+  // Учень сам скасовує лише пробний і неоплачену бронь (не пізніше ніж за добу); оплачене — тільки перенести за домовленістю.
+  const upcoming = list.map((b) => {
+    const isUnpaid = unpaid.has(b.id);
+    const free = b.kind === 'trial' || isUnpaid;
+    return { ...b, unpaid: isUnpaid, paid: !free, canCancel: free && slots.canCancel(b) };
+  });
   // Скільки ще можна записатися окремо для кожного формату (оплачено − проведено − уже записано).
   const { byFormat } = db.lessons.balance(user.id);
   const canByFormat = {};
@@ -712,6 +732,7 @@ app.post('/bookings/:id/cancel', requireUser, (req, res) => {
   const own = b.student_id === user.id;
   const teacherOwn = user.is_teacher && b.teacher_id === user.id;
   if (!user.is_admin && !own && !teacherOwn) return notFound(req, res);
+  if (own && !user.is_admin && b.kind !== 'trial' && !unpaidIds(b.student_id).has(b.id)) return res.redirect('/dashboard?msg=booking_paid#book');
   if (own && !user.is_admin && !slots.canCancel(b)) return res.redirect('/dashboard?msg=booking_too_late#book');
   db.bookings.cancel(b.id);
   const holds = syncHoldOrders(b.student_id);
@@ -899,8 +920,12 @@ app.post('/orders/:id/cancel', requireUser, (req, res) => {
   const order = db.orders.byId(Number(req.params.id));
   if (!order || order.user_id !== req.user.id) return notFound(req, res);
   if (order.status === 'pending') {
+    // Заявка на оплату броні: учень скасовує її разом із бронню — але не пізніше ніж за добу до заняття.
+    if (order.auto && holdOf(order).some((b) => !slots.canCancel(b))) return res.redirect('/dashboard?msg=booking_too_late#book');
     db.orders.cancel(order.id);
-    notify.send([`🚫 <b>Замовлення № ${order.id} скасовано</b> учнем`, `${req.user.name} · ${order.amount} ₴`.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])]);
+    const freed = releaseHold(order);
+    notify.send([`🚫 <b>Замовлення № ${order.id} скасовано</b> учнем`, `${req.user.name} · ${order.amount} ₴`, ...freed.map((b) => `Знято бронь: ${bookingLine(b)}`)]
+      .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
   }
   res.redirect('/dashboard?msg=order_cancelled');
 });
@@ -991,7 +1016,16 @@ admin.post('/orders/:id/confirm', (req, res) => {
 });
 
 admin.post('/orders/:id/cancel', (req, res) => {
-  db.orders.cancel(Number(req.params.id));
+  const order = db.orders.byId(Number(req.params.id));
+  if (order && order.status === 'pending') {
+    db.orders.cancel(order.id);
+    // Скасовано автоматичну заявку на оплату — знімаємо й неоплачену бронь, щоб учень міг записатися знову.
+    const freed = releaseHold(order);
+    if (freed.length) {
+      notify.send([`🚫 <b>Заявку № ${order.id} скасовано</b> — знято бронь без оплати`, ...freed.map((b) => `${bookingLine(b)} · ${b.teacher_name}`), `Учень: ${freed[0].student_name}`]
+        .map((line, i) => (i ? line.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) : line)));
+    }
+  }
   res.redirect('/admin/orders?msg=admin.cancelled');
 });
 
