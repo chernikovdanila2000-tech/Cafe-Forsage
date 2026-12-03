@@ -85,12 +85,12 @@ test('баланс і запис окремо для кожного формат
   assert.match(dash, /class="fmt-pick"/, 'кілька форматів — учень обирає, на яке записується');
 
   const free = slotsOf(dash);
-  const r = await student.request('/book', { method: 'POST', form: { slot: free[3], format: 'group' } });
+  const r = await student.request('/book', { method: 'POST', form: { slot: free[3], format: 'group', contact_method: 'telegram', contact_value: '@test' } });
   assert.match(r.location || '', /dashboard/);
   const after = plain((await student.request('/dashboard')).text);
   assert.match(after, /У групі · вас 6/);
 
-  const pairBooked = await student.request('/book', { method: 'POST', form: { slot: free[5], format: 'pair' } });
+  const pairBooked = await student.request('/book', { method: 'POST', form: { slot: free[5], format: 'pair', contact_method: 'telegram', contact_value: '@test' } });
   assert.match(pairBooked.location || '', /dashboard/);
   assert.match(plain((await student.request('/dashboard')).text), /У парі · (з напарником|шукає пару)/);
 

@@ -225,7 +225,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=29">
+<link rel="stylesheet" href="/styles.css?v=30">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -704,7 +704,7 @@ function payRequest(upcoming, lang) {
       </div>`;
 }
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, tgLink = null, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -743,6 +743,8 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
 
     ${adventLive() ? `
     <a class="panel advent-dash" href="/advent"><span aria-hidden="true">🎄</span><span><b>${T('advent.dashTitle')}</b><br><span class="muted small">${T('advent.dashText')}</span></span></a>` : ''}
+    ${tgLink ? `
+    <a class="panel advent-dash tg-dash" href="${h(tgLink)}" target="_blank" rel="noopener"><span aria-hidden="true">📲</span><span><b>${T('tg.dashTitle')}</b><br><span class="muted small">${T('tg.dashText')}</span></span><span class="btn btn-small btn-accent">${T('tg.connect')}</span></a>` : ''}
     ${trial && !upcoming.length && (!teacher || !hasSchedule) ? `
     <div class="panel booking booking-trial-panel" id="trial-book">
       <h2 class="panel-title">🎁 ${T('trial.panelTitle', { min: config.trialMinutes })}</h2>
@@ -942,7 +944,7 @@ function messengerFields(lang, { messengers, method, value, error, lead }) {
 }
 
 // Пробний урок: перед записом уточнюємо, де з учнем зв'язатися.
-function trialContact(ctx, { slots: picked, format = 'individual', trial = true, unpaidNew = 0, teacherId, teacherName, messengers, values = {}, error, back }) {
+function trialContact(ctx, { slots: picked, format = 'individual', trial = true, unpaidNew = 0, tgLink = null, teacherId, teacherName, messengers, values = {}, error, back }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const all = picked.map((s) => s.split('|'));
@@ -960,18 +962,19 @@ function trialContact(ctx, { slots: picked, format = 'individual', trial = true,
     <h1>${when([date, time])}</h1>
     <div class="checkout-row"><span>${T('trial.with')}</span><b>${h(teacherName)}</b></div>
     <div class="checkout-row"><span>${T('trial.duration')}</span><b>${config.trialMinutes} ${T('unit.min')} · ${money(0, lang)}</b></div>` : `
-    <p class="eyebrow">📅 ${T('hold.eyebrow')}</p>
-    <h1>${T('hold.title', { n: all.length })}</h1>
+    <p class="eyebrow">📅 ${T(unpaidNew ? 'hold.eyebrow' : 'hold.eyebrowPaid')}</p>
+    <h1>${T(unpaidNew ? 'hold.title' : 'hold.titlePaid', { n: all.length })}</h1>
     <div class="checkout-row"><span>${T('trial.with')}</span><b>${h(teacherName)}</b></div>`}
     ${rest.length ? `
-    <div class="checkout-row"><span>${trial ? T('trial.more', { n: rest.length }) : T('hold.times')}</span><b>${rest.map(when).join('<br>')}${unpaidNew ? `<br><span class="tag tag-warn">⏳ ${T('trial.moreUnpaid')}</span>` : ''}</b></div>` : ''}
+    <div class="checkout-row"><span>${trial ? T('trial.more', { n: rest.length }) : T('hold.times')}</span><b>${rest.map((x, i) => `${when(x)} ${i < rest.length - unpaidNew ? `<span class="tag tag-paid">✓ ${T('hold.paid')}</span>` : `<span class="tag tag-warn">⏳ ${T('trial.moreUnpaid')}</span>`}`).join('<br>')}</b></div>` : ''}
     ${unpaidNew ? `<div class="checkout-row checkout-total"><span>${T('hold.toPay', { n: unpaidNew })}</span><b>${money(one.price * unpaidNew, lang)}</b></div>` : ''}
     <form method="post" action="/book" class="form">
       ${picked.map((s) => `<input type="hidden" name="slot" value="${h(s)}">`).join('')}
       <input type="hidden" name="format" value="${h(format)}">
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${h(teacherId)}">` : ''}
       ${messengerFields(lang, { messengers, method, value, error, lead: T(trial ? 'trial.contactLead' : 'pay.contactLead') })}
-      <button class="btn btn-accent btn-block" type="submit">${T(trial ? 'trial.contactSubmit' : 'hold.submit')}</button>
+      ${tgLink && unpaidNew ? `<p class="tg-connect small">📲 ${T('tg.connectLead')} <a href="${h(tgLink)}" target="_blank" rel="noopener">${T('tg.connect')}</a></p>` : ''}
+      <button class="btn btn-accent btn-block" type="submit">${T(trial ? 'trial.contactSubmit' : unpaidNew ? 'hold.submit' : 'hold.submitPaid')}</button>
     </form>
     <p class="auth-switch"><a class="btn btn-ghost btn-small" href="${h(back)}">${T('order.cancel')}</a></p>
   </div>

@@ -95,3 +95,18 @@ test('заявка на оплату — учню автоматично при�
   assert.match(letter, /До сплати: 350 ₴/);
   assert.ok(await until(() => site.telegram.messages.some((m) => m.includes('Нове замовлення') && m.includes('Учню автоматично надіслано'))));
 });
+
+test('учень без чату з ботом підключає Telegram з кабінету — і отримує реквізити', async () => {
+  const b = browser();
+  await b.request('/login', { method: 'POST', form: { email: 'early@test.ua', password: 'secret123' } });
+  const dash = (await b.request('/dashboard')).text;
+  assert.match(plain(dash), /Повідомлення в Telegram/);
+  const token = dash.match(/https:\/\/t\.me\/inkwell_test_bot\?start=c_([a-f0-9]+)/)[1];
+  const r = await b.request('/pay/single', { method: 'POST', form: { contact_method: 'telegram', contact_value: '@early' } });
+  const id = r.location.split('/').pop();
+  site.telegram.push({ chat: { id: 555 }, from: { id: 555 }, text: `/start c_${token}` });
+  assert.ok(await until(() => site.telegram.sent.some((m) => String(m.chat_id) === '555' && /Готово! Тепер сюди приходитимуть/.test(m.text))));
+  // Одразу після підключення бот надсилає реквізити неоплаченої заявки.
+  assert.ok(await until(() => site.telegram.sent.some((m) => String(m.chat_id) === '555' && m.text.includes(`№ ${id}`) && m.text.includes('Ранній'))));
+  assert.doesNotMatch(plain((await b.request('/dashboard')).text), /Повідомлення в Telegram/, 'кнопка зникає після підключення');
+});

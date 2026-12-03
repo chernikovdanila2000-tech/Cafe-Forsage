@@ -523,11 +523,11 @@ const bookings = {
     if (studentId) { where.push('b.student_id = :studentId'); params.studentId = studentId; }
     return db.prepare(`SELECT ${BOOKING_FIELDS} ${BOOKING_JOIN} WHERE ${where.join(' AND ')} ORDER BY b.date, b.time`).all(params);
   },
-  // Чи в учня вже були (або є) будь-які заняття: пробний чи звичайний запис, проведене заняття, оплата.
-  // Пробний урок можна взяти лише тоді, коли нічого з цього ще не було.
+  // Чи в учня вже були (або є) будь-які заняття: пробний (навіть скасований) чи звичайний запис, проведене заняття, оплата.
+  // Пробний урок — один раз на акаунт: лише тоді, коли нічого з цього ще не було.
   hadLessons(studentId) {
     return Boolean(db.prepare(`
-      SELECT 1 FROM bookings WHERE student_id = :id AND status != 'cancelled'
+      SELECT 1 FROM bookings WHERE student_id = :id AND (status != 'cancelled' OR kind = 'trial')
       UNION ALL SELECT 1 FROM attendance WHERE user_id = :id
       UNION ALL SELECT 1 FROM orders WHERE user_id = :id AND status = 'paid'
       LIMIT 1`).get({ id: studentId }));

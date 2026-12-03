@@ -11,7 +11,7 @@ const API = process.env.TELEGRAM_API_URL || 'https://api.telegram.org';
 
 const state = { token: null, offset: 0, username: null, lastChat: null, lastChatAt: 0, started: false };
 // Сервер задає, що робити з підтвердженим номером: (userId, digits) → 'ok' | 'taken' | 'gone'.
-const hooks = { onPhone: () => 'gone' };
+const hooks = { onPhone: () => 'gone', onLink: () => false };
 
 async function call(method, body, timeoutMs = 8000) {
   const res = await fetch(`${API}/bot${state.token}/${method}`, {
@@ -43,6 +43,14 @@ async function handle(update) {
     return reply(chatId, `Вітаємо в ${config.schoolName}! 👋\nЩоб підтвердити номер телефону, натисніть кнопку «📱 Поділитися номером» нижче.`, {
       reply_markup: { keyboard: [[{ text: '📱 Поділитися номером', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
     });
+  }
+
+  // 1б) Учень підключає Telegram для повідомлень (реквізити на оплату) — посилання t.me/<бот>?start=c_<код>.
+  const linkStart = text.match(/^\/start\s+c_([a-f0-9]{16,64})$/);
+  if (linkStart) {
+    const link = db.tgVerify.byToken(linkStart[1]);
+    if (!link || !hooks.onLink(link.user_id, chatId)) return reply(chatId, 'Посилання застаріло. Відкрийте кабінет на сайті й натисніть «Підключити Telegram» ще раз.');
+    return reply(chatId, `✅ Готово! Тепер сюди приходитимуть повідомлення від ${config.schoolName}: реквізити для оплати й деталі занять.`);
   }
 
   // 2) Учень поділився номером.

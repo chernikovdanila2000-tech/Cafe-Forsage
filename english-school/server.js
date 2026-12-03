@@ -517,6 +517,7 @@ app.get('/dashboard', requireUser, (req, res) => {
     teacher: req.user.teacher_id ? db.teachers.forChoice().find((x) => x.id === req.user.teacher_id) || db.users.byId(req.user.teacher_id) : null,
     teachers: db.teachers.forChoice().map((x) => ({ ...x, days: Object.keys(db.schedule.get(x.id)).map(Number) })),
     ...bookingInfo(req.user),
+    tgLink: tgLinkFor(req.user),
   }));
 });
 
@@ -534,6 +535,26 @@ function unpaidIds(studentId, upcoming = db.bookings.upcoming({ from: slots.now(
   }
   return ids;
 }
+
+// Посилання, щоб учень підключив чат із ботом школи (туди бот надсилає реквізити). null — уже підключено або бота немає.
+function tgLinkFor(user) {
+  const bot = tgbot.username();
+  if (!bot || !user || user.tg_chat_id) return null;
+  return `https://t.me/${bot}?start=c_${db.tgVerify.tokenFor(user.id)}`;
+}
+
+// Учень відкрив бота за посиланням «Підключити Telegram»: запам'ятовуємо чат і одразу надсилаємо реквізити неоплаченої заявки.
+tgbot.hooks.onLink = (userId, chatId) => {
+  const student = db.users.byId(userId);
+  if (!student) return false;
+  db.users.setTgChat(userId, chatId);
+  const order = db.orders.forUser(userId).find((o) => o.status === 'pending');
+  if (order) {
+    const lessons = withPayState(db.bookings.upcoming({ from: slots.now(), studentId: userId })).filter((b) => b.unpaid && (b.format || 'individual') === (order.format || 'individual'));
+    setTimeout(() => sendPayMessage(db.users.byId(userId), order, lessons).catch(() => {}), 500);
+  }
+  return true;
+};
 
 // «Добрий ранок / день / вечір» за київським часом.
 function greeting() {
@@ -668,7 +689,8 @@ app.post('/book', requireUser, (req, res) => {
   let contact = null;
   // Скільки з обраних годин не покриті оплатою — для них одразу надсилаємо заявку на оплату.
   const unpaidNew = Math.max(picked.length - (info.trial ? 1 : 0) - (info.canByFormat[format] || 0), 0);
-  if (info.trial || unpaidNew > 0) {
+  // Перед кожним записом питаємо, де з учнем зв'язатися (поле вже заповнене збереженим контактом).
+  {
     const method = String(req.body.contact_method || '');
     const value = field(req.body.contact_value, 100);
     if (!MESSENGERS.includes(method) || !value) {
@@ -676,7 +698,7 @@ app.post('/book', requireUser, (req, res) => {
       const teacherName = (db.users.byId(teacherId) || {}).name || '';
       const asked = 'contact_method' in req.body || 'contact_value' in req.body;
       return res.status(asked ? 400 : 200).send(views.trialContact(ctx(req), {
-        slots: picked.map(([date, time]) => `${date}|${time}`), format, trial: info.trial, unpaidNew, teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
+        slots: picked.map(([date, time]) => `${date}|${time}`), format, trial: info.trial, unpaidNew, tgLink: tgLinkFor(user), teacherId: fromSchedule ? teacherId : null, teacherName, messengers: MESSENGERS,
         values: asked ? { method, value } : {}, error: asked ? t(req.lang, 'pay.contactRequired') : null,
         back: fromSchedule ? `/schedule/${teacherId}` : '/dashboard#book',
       }));

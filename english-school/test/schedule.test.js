@@ -120,7 +120,7 @@ test('учень записується; час зникає для інших; 
   // Обираємо слот через ~3 дні (його можна скасувати).
   const later = slots[slots.length - 20];
   site.telegram.messages.length = 0;
-  const r = await student.request('/book', { method: 'POST', form: { slot: later } });
+  const r = await student.request('/book', { method: 'POST', form: { slot: later, contact_method: 'telegram', contact_value: '@test' } });
   assert.equal(r.location, '/dashboard?msg=booked#book');
   await new Promise((res) => setTimeout(res, 200));
   assert.ok(site.telegram.messages.some((m) => m.includes('Новий запис') && m.includes('Максим')));
@@ -141,7 +141,7 @@ test('учень записується; час зникає для інших; 
   assert.match((await student.request('/dashboard')).text, new RegExp(`class="slot slot-mine">${time} <small>ваш запис</small>`));
   assert.match((await browser().request(`/schedule/${ids.teacher}`)).text, /slot-taken/, 'гість теж бачить зайнятий час');
   assert.ok(date);
-  const taken = await other.request('/book', { method: 'POST', form: { slot: later } });
+  const taken = await other.request('/book', { method: 'POST', form: { slot: later, contact_method: 'telegram', contact_value: '@test' } });
   assert.match(taken.location, /booking_taken/);
 
   // Викладач і адмін бачать запис.
@@ -151,8 +151,8 @@ test('учень записується; час зникає для інших; 
 
 test('скасування: оплачене — лише перенести; бронь — не пізніше ніж за 24 год; викладач і адмін — будь-коли', async () => {
   const slots = slotsOf((await other.request('/dashboard')).text);
-  await other.request('/book', { method: 'POST', form: { slot: slots[0] } }); // найближчий — менше ніж за 24 год
-  await other.request('/book', { method: 'POST', form: { slot: slots[slots.length - 1] } }); // через ~2 тижні
+  await other.request('/book', { method: 'POST', form: { slot: slots[0], contact_method: 'telegram', contact_value: '@test' } }); // найближчий — менше ніж за 24 год
+  await other.request('/book', { method: 'POST', form: { slot: slots[slots.length - 1], contact_method: 'telegram', contact_value: '@test' } }); // через ~2 тижні
   const dash = (await other.request('/dashboard')).text;
   // Обидва заняття оплачені (абонемент) — кнопки «Скасувати» немає, лише перенесення за домовленістю.
   assert.equal([...dash.matchAll(/\/bookings\/(\d+)\/cancel/g)].length, 0);
@@ -242,7 +242,7 @@ test('кнопка «Вільний час»: сторінка для гостя
   const paid = (await nobody.request(`/schedule/${ids.teacher}`)).text;
   assert.match(plain(paid), /після запису Олександра стане вашим викладачем/);
   const slot = slotsOf(paid).at(-5);
-  const r = await nobody.request('/book', { method: 'POST', form: { slot, teacher_id: String(ids.teacher) } });
+  const r = await nobody.request('/book', { method: 'POST', form: { slot, teacher_id: String(ids.teacher), contact_method: 'telegram', contact_value: '@test' } });
   assert.equal(r.location, `/schedule/${ids.teacher}?msg=booked`);
   const dash = plain((await nobody.request('/dashboard')).text);
   assert.match(dash, /Ваш викладач Олександра/);
@@ -279,7 +279,7 @@ test('запис одразу на кілька годин і скасуванн
   assert.match(dash, /data-multi="8"/);
   assert.match(dash, /type="checkbox" name="slot"/);
   const four = slotsOf(dash).slice(-8, -4);
-  const body = new URLSearchParams(four.map((s) => ['slot', s])).toString();
+  const body = new URLSearchParams([...four.map((s) => ['slot', s]), ['contact_method', 'telegram'], ['contact_value', '@test']]).toString();
   const r = await b.request('/book', { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   assert.equal(r.location, '/dashboard?msg=booked_many#book');
   const after = (await b.request('/dashboard')).text;

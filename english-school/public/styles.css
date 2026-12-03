@@ -827,3 +827,9 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .pay-request { border: 1px solid #ecd9b4; background: var(--warn-soft); border-radius: 14px; padding: 14px 18px; margin: 14px 0; }
 .pay-request p { margin: 0 0 6px; }
 .pay-request .hero-actions { margin-top: 10px; }
+
+.tag-paid { background: var(--success-soft); color: var(--success); }
+.tg-connect { background: var(--tint); border-radius: 12px; padding: 10px 14px; margin: 0; }
+.tg-connect a { font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
+.tg-dash { align-items: center; }
+.tg-dash .btn { margin-left: auto; flex: none; }

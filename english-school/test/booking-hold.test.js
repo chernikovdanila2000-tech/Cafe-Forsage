@@ -160,3 +160,28 @@ test('адмін скасовує заявку на оплату — бронь 
   await new Promise((res) => setTimeout(res, 200));
   assert.ok(site.telegram.messages.some((m) => m.includes(`Заявку № ${id} скасовано`) && m.includes('знято бронь')));
 });
+
+test('кожен запис питає контакт; скасований пробний — другого пробного немає', async () => {
+  const u = makeBrowser(site.base);
+  await u.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.3.1' }, form: { name: 'Остап', email: 'ostap@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  await u.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });
+  const free = slotsOf((await u.request('/dashboard')).text);
+  await u.request('/book', { method: 'POST', form: { slot: free.at(-15), contact_method: 'telegram', contact_value: '@ostap' } });
+  // Адмін скасовує пробний — учень не отримує ще один пробний.
+  const row = (await admin.request('/admin/schedule')).text.split('<tr>').find((r) => r.includes('Остап'));
+  await admin.request(`/bookings/${row.match(/\/bookings\/(\d+)\/cancel/)[1]}/cancel`, { method: 'POST' });
+  const dash = (await u.request('/dashboard')).text;
+  assert.doesNotMatch(plain(dash), /Пробний урок — безкоштовно/);
+  const ask = await u.request('/book', { method: 'POST', form: { slot: free.at(-14) } });
+  assert.match(plain(ask.text), /Де з вами зручніше зв'язатися\?/);
+  assert.match(plain(ask.text), /📅 Бронювання занять Записів: 1/, 'звичайне заняття, не пробний');
+  assert.match(plain(ask.text), /До оплати пізніше \(1\) 350 ₴/);
+
+  // Навіть коли заняття вже оплачене з балансу — теж питаємо контакт і показуємо «оплачено».
+  const id = (await checkout(u, 'single', { contact_method: 'telegram', contact_value: '@ostap' })).text.match(/№ (\d+)/)[1];
+  await admin.request(`/admin/orders/${id}/confirm`, { method: 'POST' });
+  const paidAsk = await u.request('/book', { method: 'POST', form: { slot: free.at(-13) } });
+  assert.match(plain(paidAsk.text), /Де з вами зручніше зв'язатися\?/);
+  assert.match(plain(paidAsk.text), /✓ оплачено/);
+  assert.doesNotMatch(plain(paidAsk.text), /До оплати пізніше/);
+});
