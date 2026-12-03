@@ -707,7 +707,7 @@ function payRequest(upcoming, lang) {
       </div>`;
 }
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, tgLink = null, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -746,8 +746,6 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
 
     ${adventLive() ? `
     <a class="panel advent-dash" href="/advent"><span aria-hidden="true">🎄</span><span><b>${T('advent.dashTitle')}</b><br><span class="muted small">${T('advent.dashText')}</span></span></a>` : ''}
-    ${tgLink ? `
-    <a class="panel advent-dash tg-dash" href="${h(tgLink)}" target="_blank" rel="noopener"><span aria-hidden="true">📲</span><span><b>${T('tg.dashTitle')}</b><br><span class="muted small">${T('tg.dashText')}</span></span><span class="btn btn-small btn-accent">${T('tg.connect')}</span></a>` : ''}
     ${trial && !upcoming.length && (!teacher || !hasSchedule) ? `
     <div class="panel booking booking-trial-panel" id="trial-book">
       <h2 class="panel-title">🎁 ${T('trial.panelTitle', { min: config.trialMinutes })}</h2>
@@ -947,7 +945,7 @@ function messengerFields(lang, { messengers, method, value, error, lead }) {
 }
 
 // Пробний урок: перед записом уточнюємо, де з учнем зв'язатися.
-function trialContact(ctx, { slots: picked, format = 'individual', trial = true, unpaidNew = 0, tgLink = null, teacherId, teacherName, messengers, values = {}, error, back }) {
+function trialContact(ctx, { slots: picked, format = 'individual', trial = true, unpaidNew = 0, teacherId, teacherName, messengers, values = {}, error, back }) {
   const { lang, user } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const all = picked.map((s) => s.split('|'));
@@ -976,7 +974,6 @@ function trialContact(ctx, { slots: picked, format = 'individual', trial = true,
       <input type="hidden" name="format" value="${h(format)}">
       ${teacherId ? `<input type="hidden" name="teacher_id" value="${h(teacherId)}">` : ''}
       ${messengerFields(lang, { messengers, method, value, error, lead: T(trial ? 'trial.contactLead' : 'pay.contactLead') })}
-      ${tgLink && unpaidNew ? `<p class="tg-connect small">📲 ${T('tg.connectLead')} <a href="${h(tgLink)}" target="_blank" rel="noopener">${T('tg.connect')}</a></p>` : ''}
       <button class="btn btn-accent btn-block" type="submit">${T(trial ? 'trial.contactSubmit' : unpaidNew ? 'hold.submit' : 'hold.submitPaid')}</button>
     </form>
     <p class="auth-switch"><a class="btn btn-ghost btn-small" href="${h(back)}">${T('order.cancel')}</a></p>
@@ -1678,7 +1675,7 @@ function adminSettings(ctx, { values, counts, notice, error }) {
   const field = (key, { type = 'text', hint, placeholder, textarea } = {}) => `
     <label>${T(`admin.settings.${key}`)}${hint ? ` <span class="optional">— ${h(T(hint))}</span>` : ''}
       ${textarea
-        ? `<textarea name="${key}" rows="${key === 'payMessage' ? 12 : 3}" maxlength="${key === 'payMessage' ? 2000 : 600}" placeholder="${h(placeholder || '')}">${h(values[key])}</textarea>`
+        ? `<textarea name="${key}" rows="3" maxlength="600" placeholder="${h(placeholder || '')}">${h(values[key])}</textarea>`
         : `<input type="${type}" name="${key}" value="${h(values[key])}" maxlength="600" placeholder="${h(placeholder || '')}" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true"${type === 'number' ? ' min="0" step="1"' : ''}>`}
     </label>`;
   const content = `
@@ -1715,7 +1712,6 @@ function adminSettings(ctx, { values, counts, notice, error }) {
         <div class="form">
           ${field('paymentUrl', { type: 'url', hint: 'admin.settings.paymentUrlHint', placeholder: 'https://secure.wayforpay.com/…' })}
           ${field('paymentDetails', { textarea: true, placeholder: T('admin.settings.paymentDetailsHint') })}
-          ${field('payMessage', { textarea: true, hint: 'admin.settings.payMessageHint' })}
         </div>
       </div>
 

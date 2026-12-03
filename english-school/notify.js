@@ -72,7 +72,6 @@ const events = {
     extra.bookings && extra.bookings.length
       ? `Записи учня: ${esc(extra.bookings.join(', '))}`
       : 'Час заняття учень обере в графіку після підтвердження оплати.',
-    extra.note && esc(extra.note),
     site() && `Підтвердити оплату: ${site()}/admin/orders`,
   ]),
   paid: (o, u, productName) => send([
@@ -84,16 +83,4 @@ const events = {
   ]),
 };
 
-// Особисте повідомлення учневі від бота школи (учень має бути в чаті з ботом — після підтвердження номера).
-function toStudent(chatId, text) {
-  const { token } = config.telegramBot;
-  if (!token || !chatId) return Promise.resolve(false);
-  return call(token, 'sendMessage', { chat_id: chatId, text, disable_web_page_preview: true })
-    .then(() => true)
-    .catch((err) => {
-      console.error('Telegram (учень):', err.message);
-      return false;
-    });
-}
-
-module.exports = { send, connect, events, toStudent };
+module.exports = { send, connect, events };

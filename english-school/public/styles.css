@@ -838,8 +838,4 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .pay-request .hero-actions { margin-top: 10px; }
 
 .tag-paid { background: var(--success-soft); color: var(--success); }
-.tg-connect { background: var(--tint); border-radius: 12px; padding: 10px 14px; margin: 0; }
-.tg-connect a { font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
-.tg-dash { align-items: center; }
-.tg-dash .btn { margin-left: auto; flex: none; }
 .slot small { white-space: nowrap; }
