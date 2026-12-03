@@ -93,3 +93,44 @@ test('заявка на оплату оновлюється при скасув�
   assert.doesNotMatch(after, /Заброньовано без оплати/);
   assert.match(after, /Можна забронювати ще 1 год/);
 });
+
+test('пробний займає 30 хв: після нього звільняється :30 для заняття чи ще одного пробного', async () => {
+  const a = makeBrowser(site.base);
+  const c = makeBrowser(site.base);
+  await a.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.1.1' }, form: { name: 'Ира', email: 'ira@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  await c.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.1.2' }, form: { name: 'Кирило', email: 'kyrylo@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  for (const b of [a, c]) await b.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });
+  const slots = slotsOf((await a.request('/dashboard')).text);
+  const day = slots.at(-1).split('|')[0];
+
+  // Ира бере пробний о 15:00 (30 хв).
+  const r = await a.request('/book', { method: 'POST', form: { slot: `${day}|15:00`, contact_method: 'telegram', contact_value: '@ira' } });
+  assert.match(r.location, /booked_trial/);
+  const seen = (await c.request('/dashboard')).text;
+  assert.ok(slotsOf(seen).includes(`${day}|15:30`), 'з 15:30 час знову вільний');
+  assert.ok(!slotsOf(seen).includes(`${day}|15:00`));
+
+  // Кирило (новий учень) бере пробний о 15:30 і звичайне заняття о 16:00 (16:00–17:00).
+  const form = new URLSearchParams([['slot', `${day}|15:30`], ['slot', `${day}|16:00`], ['contact_method', 'telegram'], ['contact_value', '@kyrylo']]);
+  const both = await c.request('/book', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  assert.match(both.location, /booked_trial_more/);
+  const dash = plain((await c.request('/dashboard')).text);
+  assert.match(dash, /15:30 Пробний · 30 хв/);
+  assert.match(dash, /16:00 ⏳ очікує оплати Олена/);
+
+  // Півгодинне віконце не можна взяти під звичайне заняття: 18:00 — пробний, 18:30–19:00 вільні лише 30 хв,
+  // бо о 19:00 уже заняття.
+  const fresh = makeBrowser(site.base);
+  await fresh.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.1.3' }, form: { name: 'Яна', email: 'yana@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  await fresh.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });
+  const f2 = new URLSearchParams([['slot', `${day}|18:00`], ['slot', `${day}|19:00`], ['contact_method', 'telegram'], ['contact_value', '@yana']]);
+  await fresh.request('/book', { method: 'POST', body: f2.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const newbie = makeBrowser(site.base);
+  await newbie.request('/register', { method: 'POST', headers: { 'x-forwarded-for': '10.0.1.4' }, form: { name: 'Петро', email: 'petro@test.ua', phone: '+380501234567', password: 'secret123', agree: '1' } });
+  await newbie.request('/choose-teacher', { method: 'POST', form: { teacher_id: String(ids.teacher) } });
+  const page = (await newbie.request('/dashboard')).text;
+  assert.match(page, new RegExp(`value="${day}\\|18:30"[^>]*> 18:30 <small>30 хв</small>`), 'новий учень бачить 18:30 як віконце для пробного');
+  assert.doesNotMatch((await a.request('/dashboard')).text, new RegExp(`value="${day}\\|18:30"`), 'учню без пробного півгодини не показуємо');
+  const tooShort = await a.request('/book', { method: 'POST', form: { slot: `${day}|18:30`, contact_method: 'telegram', contact_value: '@ira' } });
+  assert.match(tooShort.location, /booking_short/);
+});

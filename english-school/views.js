@@ -23,7 +23,7 @@ const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 const MESSAGE_TYPES = {
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
-  booked: 'success', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
+  booked: 'success', booking_short: 'error', booked_trial: 'success', booked_trial_more: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
   review_sent: 'success', review_short: 'error', review_wait: 'info',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
@@ -624,6 +624,13 @@ function slotGrid(days, lang, { bookable, teacherId, trial = false, max = 1, for
   const chip = (date, s) => {
     if (s.status === 'taken') return `<span class="slot slot-taken" title="${h(T('slot.taken'))}">${s.time} <small>${T('slot.taken')}</small></span>`;
     if (s.status === 'mine') return `<span class="slot slot-mine">${s.time} <small>${T('slot.mine')}</small></span>`;
+    // Лише 30 хв — підходить тільки для пробного уроку.
+    if (s.status === 'short') {
+      if (!(bookable && trial)) return '';
+      const label = `${s.time} <small>${config.trialMinutes} ${t(lang, 'unit.min')}</small>`;
+      if (multi) return `<label class="slot slot-pick slot-short" title="${h(T('slot.shortHint'))}"><input type="checkbox" name="slot" value="${date}|${s.time}" data-when="${h(`${capital(dayLabel(date, lang))}, ${s.time}`)}"> ${label}</label>`;
+      return `<button class="slot slot-trial slot-short" name="slot" value="${date}|${s.time}" title="${h(T('slot.shortHint'))}">${label}</button>`;
+    }
     // Перед записом — підтвердження з датою й часом, щоб було зрозуміло, на що саме записуєтеся.
     const when = `${capital(dayLabel(date, lang))} · ${s.time}`;
     const ask = trial ? `${when} · ${config.trialMinutes} ${t(lang, 'unit.min')}` : `${when} · ${config.lessonDuration} ${t(lang, 'unit.min')}`;

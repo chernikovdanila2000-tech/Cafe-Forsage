@@ -602,12 +602,14 @@ app.post('/book', requireUser, (req, res) => {
   // Можна обрати одразу кілька годин (стільки, скільки оплачених занять лишилося).
   const picked = [...new Set([].concat(req.body.slot || []).map(String))].slice(0, 20)
     .map((v) => v.split('|'))
-    .filter(([date, time]) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && slots.HOURS.includes(time));
+    .filter(([date, time]) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && slots.isStart(time));
   if (!picked.length) return back('booking_taken');
   picked.sort(([d1, t1], [d2, t2]) => `${d1} ${t1}`.localeCompare(`${d2} ${t2}`));
   const info = bookingInfo(user);
   if (!info.maxPick) return back('booking_no_lessons');
   if (picked.length > info.maxPick) return back('booking_too_many');
+  // Півгодинне «віконце» підходить лише для пробного уроку (найпершого запису нового учня).
+  if (picked.some(([date, time], i) => !(info.trial && i === 0) && !slots.isFree(teacherId, date, time, 60) && slots.isFree(teacherId, date, time, 30))) return back('booking_short');
   // Формат звичайних занять: обраний учнем або той, у якому є оплачені заняття, інакше — індивідуальний.
   const format = config.FORMATS.includes(req.body.format) ? req.body.format
     : config.FORMATS.find((f) => info.canByFormat[f] > 0) || 'individual';
@@ -620,7 +622,7 @@ app.post('/book', requireUser, (req, res) => {
     const method = String(req.body.contact_method || '');
     const value = field(req.body.contact_value, 100);
     if (!MESSENGERS.includes(method) || !value) {
-      if (!picked.some(([date, time]) => slots.isFree(teacherId, date, time))) return back('booking_taken');
+      if (!picked.some(([date, time], i) => slots.isFree(teacherId, date, time, i === 0 ? 30 : 60))) return back('booking_taken');
       const teacherName = (db.users.byId(teacherId) || {}).name || '';
       const asked = 'contact_method' in req.body || 'contact_value' in req.body;
       return res.status(asked ? 400 : 200).send(views.trialContact(ctx(req), {
@@ -635,8 +637,8 @@ app.post('/book', requireUser, (req, res) => {
   const made = [];
   let trialLeft = info.trial;
   for (const [date, time] of picked) {
-    if (!slots.isFree(teacherId, date, time)) continue;
     const kind = trialLeft ? 'trial' : 'lesson';
+    if (!slots.isFree(teacherId, date, time, slots.minutesOf(kind))) continue;
     const id = kind === 'trial'
       ? db.bookings.create({ teacherId, studentId: user.id, date, time, kind, contact })
       : db.bookings.create({ teacherId, studentId: user.id, date, time, kind, contact, format, party });

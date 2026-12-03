@@ -531,6 +531,11 @@ const bookings = {
     return new Map(db.prepare("SELECT date || ' ' || time AS slot, student_id FROM bookings WHERE teacher_id = ? AND status = 'booked' AND date BETWEEN ? AND ?")
       .all(teacherId, fromDate, toDate).map((r) => [r.slot, r.student_id]));
   },
+  // Записи викладача з видом заняття — щоб знати, скільки часу кожен займає (пробний — 30 хв).
+  busy(teacherId, fromDate, toDate) {
+    return db.prepare("SELECT date, time, kind, student_id FROM bookings WHERE teacher_id = ? AND status = 'booked' AND date BETWEEN ? AND ?")
+      .all(teacherId, fromDate, toDate);
+  },
 };
 
 // Підтвердження номера через Telegram: одноразовий код у посиланні t.me/<бот>?start=v_<код>.
