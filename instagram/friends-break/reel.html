@@ -23,6 +23,18 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,sans-serif;bac
 .y{background:#f2c94c;padding:0 10px;border-radius:10px}
 #s4{background:radial-gradient(circle at 50% 70%,#7d6aa8,#3a2840 70%)}
 .btn{margin-top:70px;background:#f2c94c;color:#3a2840;font-weight:800;font-size:54px;padding:36px 64px;border-radius:999px}
+
+/* Квадрат 1:1 (reel.html?sq) */
+body.sq{height:1080px}
+.sq .brand{top:40px;font-size:28px}.sq .brand b{width:46px;height:46px;line-height:46px}
+.sq .big{font-size:76px}.sq .mid{font-size:42px}.sq .chip{font-size:34px}
+.sq #t1{margin-top:40px!important}.sq #m1,.sq #m4{margin-top:34px!important}
+.sq .screen{margin-top:120px;height:540px;font-size:28px}
+.sq .sub{top:690px;font-size:82px}.sq .who{top:930px;font-size:34px}
+.sq #s3{padding:120px 70px 0}
+.sq .card{padding:26px 40px;margin-bottom:22px;border-radius:32px}
+.sq .lbl{font-size:24px;margin-bottom:8px}.sq .en{font-size:50px}.sq .ua{font-size:34px;margin-top:6px}
+.sq .btn{margin-top:46px;font-size:42px;padding:26px 50px}
 </style></head><body>
 <div class="brand"><b>I</b>INKWELL ACADEMY</div>
 <div class="s" id="s1">
@@ -46,6 +58,7 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,sans-serif;bac
   <div class="btn" id="b4">Записатися → посилання в профілі</div>
 </div>
 <script>
+if(location.search.includes('sq'))document.body.classList.add('sq');
 const $=id=>document.getElementById(id);
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>1-Math.pow(1-clamp(x),3);
