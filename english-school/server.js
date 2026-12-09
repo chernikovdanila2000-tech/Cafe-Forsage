@@ -304,10 +304,13 @@ app.post('/request', (req, res) => {
   // Приховане поле «website» заповнюють лише боти.
   if (field(req.body.website)) return res.redirect('/thanks');
   if (limitRequest(req)) return res.redirect('/?msg=too_many#trial');
+  const level = ['A1', 'A2', 'B1', 'B2', 'C1'].includes(req.body.level) ? req.body.level : null;
+  const goal = field(req.body.message, 1000);
   const request = {
     name: field(req.body.name, 80),
     contact: field(req.body.contact, 120),
-    message: field(req.body.message, 1000),
+    // Рівень з короткої форми на головній — одразу в тексті заявки, щоб викладач бачив його в Telegram.
+    message: [level && `${t('uk', 'quick.level')}: ${level}`, goal].filter(Boolean).join('\n') || null,
     source: req.source,
   };
   if (!request.name || !request.contact) return res.redirect('/#trial');

@@ -175,8 +175,8 @@ test('учень сам пише відгук; на сайті він з’яв�
 test('«Пробний урок безкоштовно»: реєстрація, потім одразу сторінка запису', async () => {
   const guest = makeBrowser(site.base);
   const home = (await guest.request('/')).text;
-  assert.doesNotMatch(home, /action="\/request"/, 'форми заявки більше немає');
-  assert.match(home, /href="\/trial"/);
+  assert.match(home, /action="\/request"/, 'коротка форма без реєстрації');
+  assert.match(home, /href="\/trial"/, 'і посилання на самостійний запис через графік');
   assert.equal((await guest.request('/trial')).location, `/register?next=${encodeURIComponent('/trial?msg=registered')}`);
   const reg = await guest.request('/register', { method: 'POST', form: { name: 'Новий Гість', email: 'guest-trial@test.ua', phone: '+380501112244', password: 'secret123', agree: '1', next: '/trial?msg=registered' } });
   assert.equal(reg.location, '/trial?msg=registered');

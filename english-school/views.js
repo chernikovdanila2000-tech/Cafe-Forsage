@@ -225,7 +225,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=33">
+<link rel="stylesheet" href="/styles.css?v=34">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -306,7 +306,7 @@ function home(ctx, { teachers, reviews }) {
       <div class="hero-actions">
         ${user
           ? `<a class="btn btn-dark" href="/dashboard">${T('hero.cabinet')} ${icon.arrow}</a>`
-          : `<a class="btn btn-dark" href="/trial">${T('hero.cta')} ${icon.arrow}</a>`}
+          : `<a class="btn btn-dark" href="#trial">${T('hero.cta')} ${icon.arrow}</a>`}
         <a class="btn btn-ghost" href="#pricing">${T('hero.pricing')}</a>
       </div>
       <ul class="hero-points">
@@ -411,7 +411,7 @@ function home(ctx, { teachers, reviews }) {
             <li>${icon.check} ${T('pricing.trial.f2')}</li>
             <li>${icon.check} ${T('pricing.trial.f3')}</li>
           </ul>
-          <a class="btn btn-ghost" href="/trial">${T('pricing.trial.cta')}</a>
+          <a class="btn btn-ghost" href="${user ? '/trial' : '#trial'}">${T('pricing.trial.cta')}</a>
         </article>
         <article class="price-card">
           <h3>${h(productName(one.id, lang))}</h3>
@@ -522,13 +522,26 @@ ${reviews.length ? `
       <p>${T('cta.text')}</p>
       ${contactLinks('cta-contacts')}
     </div>
-    <div class="cta-form cta-steps">
+    ${user ? `<div class="cta-form cta-steps">
       <ol>
         ${[1, 2, 3].map((n) => `<li><span class="cta-step-num">${n}</span><span>${T(`cta.step${n}`, { min: config.trialMinutes })}</span></li>`).join('')}
       </ol>
       <a class="btn btn-light btn-block" href="/trial">${T('cta.submit')} ${icon.arrow}</a>
       <p class="form-note">${T('cta.stepsNote')}</p>
-    </div>
+    </div>` : `<form class="cta-form" method="post" action="/request" id="quick-trial">
+      <p class="cta-form-title">${T('quick.title')}</p>
+      <label>${T('cta.name')}<input name="name" required maxlength="80" autocomplete="given-name"></label>
+      <label>${T('cta.contact')}<input name="contact" required maxlength="120" inputmode="tel" autocomplete="tel" placeholder="+380… ${T('quick.or')} @nickname"></label>
+      <label>${T('quick.level')}<select name="level">
+        ${['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'].map((l) => `<option value="${l}">${T(`level.${l}`)}</option>`).join('')}
+      </select></label>
+      <label>${T('cta.goal')} <span class="optional">${T('form.optional')}</span><input name="message" maxlength="300" placeholder="${T('cta.goalHint')}"></label>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn btn-light btn-block">${T('cta.submit')} ${icon.arrow}</button>
+      <p class="form-note">${T('quick.note')}</p>
+      <p class="form-note">${T('cta.privacy')}</p>
+      <p class="form-note"><a href="/trial">${T('quick.self')}</a></p>
+    </form>`}
   </div>
 </section>`;
   return layout(ctx, { body });

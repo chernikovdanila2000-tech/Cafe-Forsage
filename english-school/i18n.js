@@ -182,6 +182,11 @@ const dict = {
     'cta.goal': 'Що хочете покращити?',
     'cta.goalHint': 'Наприклад: говорити вільніше',
     'cta.submit': 'Записатися безкоштовно',
+    'quick.title': 'Залиште контакт — ми напишемо й узгодимо зручний час',
+    'quick.or': 'або',
+    'quick.level': 'Ваш рівень',
+    'quick.note': 'Без реєстрації та оплати. Пробний урок — 30 хв безкоштовно.',
+    'quick.self': 'Або оберіть час самостійно в графіку викладача →',
     'cta.privacy': 'Надсилаючи форму, ви погоджуєтеся з <a href="/privacy">політикою конфіденційності</a>.',
     'form.optional': '(необов\'язково)',
 
@@ -881,6 +886,11 @@ const dict = {
     'cta.goal': 'What would you like to improve?',
     'cta.goalHint': 'For example: speak more fluently',
     'cta.submit': 'Book for free',
+    'quick.title': 'Leave your contact — we\'ll message you to arrange a time',
+    'quick.or': 'or',
+    'quick.level': 'Your level',
+    'quick.note': 'No sign-up or payment. The trial lesson is 30 minutes and free.',
+    'quick.self': 'Or pick a time yourself in the teacher\'s schedule →',
     'cta.privacy': 'By sending the form, you agree to the <a href="/privacy">privacy policy</a>.',
     'form.optional': '(optional)',
 

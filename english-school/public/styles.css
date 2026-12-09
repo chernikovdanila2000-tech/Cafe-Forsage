@@ -297,6 +297,10 @@ code { background: var(--tint); padding: 1px 6px; border-radius: 6px; font-size:
 .cta-form input, .cta-form textarea { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); color: #fff; }
 .cta-form input:focus, .cta-form textarea:focus { border-color: var(--on-dark); background: rgba(255, 255, 255, .12); }
 .cta-form ::placeholder { color: #9c90a5; }
+.cta-form select { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); color: #fff; }
+.cta-form select option { color: #3a2840; }
+.cta-form-title { margin: 0; font-weight: 700; font-size: 1.05rem; color: #fff; }
+.cta-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .cta-form .form-note { margin: 0; font-size: .8rem; color: #a397ab; text-align: center; }
 .cta-form .form-note a { color: var(--on-dark); }
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
