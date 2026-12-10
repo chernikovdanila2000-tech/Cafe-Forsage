@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тренування з тенісу</title>
+<meta name="claude:search" content="Мінімалістичний лендінг тренера з тенісу в Ужгороді: опис тренувань, ціни на індивідуальні, парні та групові заняття з урахуванням оренди корту, локація та кнопки для запису через Telegram, WhatsApp і Viber. Бежевий фон, темно-сині акценти та ілюстрація тенісного корту згори.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, hushed: a personal coach's landing page, calm and confident
+   IDEA a hard court seen from above: lines, net, one ball in flight
+   PICTURE wide navy court drawing with a dashed ball path, full-width band under the title
+   COLOUR beige ground dominant, deep navy support, optic-yellow ball as the one accent
+   TYPE Unbounded for headings + Manrope for text (both with Cyrillic)
+   LAYOUT laptop: title and contact buttons across the top, court band below; phone: title, court, buttons, then sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ece2d0,#111a2e);--paper:light-dark(#f6f0e5,#18233b);--ink:light-dark(#1b2a4a,#efe6d6);--soft:light-dark(#4a587a,#b9b2a3);--line:light-dark(#d6c8ae,#2b3858);--navy:#1b2a4a;--navy2:#24386a;--sand:#ece2d0;--ball:#d8e84a}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:Unbounded,Manrope,sans-serif;font-weight:700;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,54px)}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:20px}
+h3{font-size:18px;font-weight:500}
+p{margin:0 0 12px}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px max(5vw,16px)}
+.nav .wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.logo{font-family:Unbounded,sans-serif;font-weight:700;font-size:16px;text-decoration:none;display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo svg{flex:none}
+.links{display:flex;gap:20px;flex-wrap:wrap;font-weight:600;font-size:15px}
+.links a{text-decoration:none;opacity:.85}
+.links a:hover{opacity:1;text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;font-weight:700;font-size:15px;text-decoration:none;border:1.5px solid var(--ink);transition:background .15s,color .15s}
+.btn.solid{background:var(--ink);color:var(--bg)}
+.btn:hover{background:var(--ink);color:var(--bg)}
+.btn.solid:hover{background:transparent;color:var(--ink)}
+.btn:focus-visible,.links a:focus-visible{outline:3px solid var(--ball);outline-offset:3px}
+.hero{padding-bottom:28px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px;align-items:end}
+.lead{font-size:18px;color:var(--soft);max-width:34em;margin-top:18px}
+.side{display:grid;gap:14px}
+.promo{display:flex;align-items:center;gap:14px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:14px 18px}
+.promo b{flex:none;font-family:Unbounded,sans-serif;font-size:28px;background:var(--ball);color:var(--navy);border-radius:12px;padding:4px 10px;white-space:nowrap}
+.cta{display:flex;flex-wrap:wrap;gap:10px}
+.court{background:var(--navy);padding:0 max(5vw,16px)}
+.court svg{display:block;width:100%;max-width:1240px;height:auto;margin:0 auto}
+@media(prefers-reduced-motion:no-preference){.flight{stroke-dasharray:6 12;animation:fly 1.6s linear infinite}@keyframes fly{to{stroke-dashoffset:-36}}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px)}
+.list{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.list li{padding:16px 0;border-top:1px solid var(--line);display:grid;gap:4px}
+.list li:last-child{border-bottom:1px solid var(--line)}
+.list span{color:var(--soft)}
+.prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:14px}
+.card.dark{background:var(--navy);color:var(--sand);border-color:var(--navy)}
+.card.dark .note,.card.dark td,.card.dark th{color:#c9c1b1}
+.price{font-family:Unbounded,sans-serif;font-size:clamp(30px,3.2vw,40px);font-weight:700;line-height:1;white-space:nowrap}
+.price small{font-family:Manrope,sans-serif;font-size:15px;font-weight:600;opacity:.75}
+.note{color:var(--soft);font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:right;padding:7px 0;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+thead th{font-weight:600;color:var(--soft);border-top:0;padding-top:0}
+tr.total td{font-weight:700;color:var(--ink)}
+.card.dark tr.total td{color:var(--sand)}
+.card.dark th,.card.dark td{border-color:#33456f}
+.tag{align-self:flex-start;background:var(--ball);color:var(--navy);font-weight:700;font-size:13px;border-radius:999px;padding:3px 10px}
+.foot{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:12px 28px;color:var(--soft);font-size:15px}
+.foot b{color:var(--ink)}
+.place{background:var(--navy);color:var(--sand)}
+.place .two{align-items:center}
+.place .soft{color:#c9c1b1}
+.place .btn{border-color:var(--sand);color:var(--sand)}
+.place .btn:hover{background:var(--sand);color:var(--navy)}
+.pin{display:grid;gap:6px;background:#22345e;border-radius:22px;padding:24px}
+.pin strong{font-family:Unbounded,sans-serif;font-size:22px;font-weight:500}
+.contact .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
+.phone{font-family:Unbounded,sans-serif;font-weight:700;font-size:clamp(30px,4.6vw,52px);text-decoration:none;white-space:nowrap;display:inline-block;margin:6px 0 10px}
+.msgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.msgs .btn{min-height:56px;font-size:16px}
+footer{border-top:1px solid var(--line);padding:22px max(5vw,16px);color:var(--soft);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+@media(max-width:900px){.prices{grid-template-columns:minmax(0,1fr)}.hero .wrap,.two,.contact .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.links{display:none}.msgs{grid-template-columns:minmax(0,1fr)}.lead{font-size:17px}}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#d8e84a" stroke="#1b2a4a" stroke-width="1.5"/><path d="M4 5.5c5 3.5 5 11.5 0 15M22 5.5c-5 3.5-5 11.5 0 15" fill="none" stroke="#1b2a4a" stroke-width="1.5"/></svg>Теніс · Ужгород</a>
+    <nav class="links" aria-label="Розділи">
+      <a href="#about">Про тренування</a>
+      <a href="#prices">Ціни</a>
+      <a href="#place">Де</a>
+      <a href="#contact">Контакти</a>
+    </nav>
+    <a class="btn solid" href="#contact">Записатися</a>
+  </div>
+</header>
+
+<main id="top">
+<section class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>Тренування з тенісу в Ужгороді</h1>
+      <p class="lead">Індивідуальні, парні та групові заняття з тренером, який має професійний досвід у тенісі. Для початківців і тих, хто вже грає та хоче вийти на новий рівень.</p>
+    </div>
+    <div class="side">
+      <div class="promo"><b>−50%</b><span>на перше тренування. Познайомимось, оцінимо рівень і складемо план.</span></div>
+      <div class="cta">
+        <a class="btn solid" href="https://t.me/+380931223004">Telegram</a>
+        <a class="btn" href="https://wa.me/380931223004">WhatsApp</a>
+        <a class="btn" href="viber://chat?number=%2B380931223004">Viber</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="court" aria-hidden="true">
+  <svg viewBox="0 0 1100 520" role="img">
+    <defs>
+      <linearGradient id="surf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4480"/><stop offset="1" stop-color="#22386b"/></linearGradient>
+      <radialGradient id="glow" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#eef77a"/><stop offset="1" stop-color="#c2d630"/></radialGradient>
+    </defs>
+    <rect x="35" y="16" width="1030" height="488" rx="10" fill="#17253f"/>
+    <rect x="75" y="40" width="951" height="439" fill="url(#surf)"/>
+    <g fill="none" stroke="#ece2d0" stroke-width="4" opacity=".92">
+      <rect x="75" y="40" width="951" height="439"/>
+      <path d="M75 95H1026M75 424H1026M294.5 95V424M806.5 95V424M294.5 259.5H806.5M75 259.5h14M1026 259.5h-14"/>
+    </g>
+    <rect x="547" y="30" width="10" height="459" fill="#0e1830" opacity=".45" transform="translate(8 6)"/>
+    <line x1="550.5" y1="30" x2="550.5" y2="489" stroke="#ece2d0" stroke-width="6"/>
+    <line x1="550.5" y1="30" x2="550.5" y2="489" stroke="#1b2a4a" stroke-width="2" stroke-dasharray="3 5"/>
+    <circle cx="550.5" cy="26" r="8" fill="#ece2d0"/><circle cx="550.5" cy="493" r="8" fill="#ece2d0"/>
+    <path class="flight" d="M170 360Q470 40 772 190" fill="none" stroke="#d8e84a" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+    <ellipse cx="786" cy="214" rx="20" ry="7" fill="#0e1830" opacity=".5"/>
+    <circle cx="776" cy="192" r="18" fill="url(#glow)"/>
+    <path d="M762 180c9 6 9 18 0 24M790 180c-9 6-9 18 0 24" fill="none" stroke="#f6f0e5" stroke-width="2.4" stroke-linecap="round"/>
+    <g fill="#ece2d0" opacity=".9">
+      <circle cx="150" cy="368" r="11"/>
+      <rect x="139" y="382" width="22" height="34" rx="9"/>
+      <path d="M161 360l24-30" stroke="#ece2d0" stroke-width="5" stroke-linecap="round"/>
+      <ellipse cx="192" cy="320" rx="13" ry="17" transform="rotate(38 192 320)" fill="none" stroke="#ece2d0" stroke-width="4"/>
+    </g>
+  </svg>
+</div>
+
+<section class="band" id="about">
+  <div class="wrap two">
+    <div>
+      <h2>Про тренера і тренування</h2>
+      <p>Я тренер з тенісу з професійним досвідом гри. Працюю з дорослими будь-якого рівня: від першого знайомства з ракеткою до гравців, які хочуть прибрати помилки в техніці та впевненіше грати матчі.</p>
+      <p>Кожне заняття будується під вас: ваш рівень, цілі й темп. Без зайвої теорії, більше часу з м'ячем, чіткі підказки й видимий прогрес від заняття до заняття.</p>
+      <p>Перше тренування коштує на 50% менше: ми спокійно познайомимось, подивимось, як ви рухаєтесь і б'єте, і визначимо, над чим працювати далі.</p>
+    </div>
+    <ul class="list">
+      <li><h3>Розминка й робота ніг</h3><span>Правильне пересування по корту, баланс і підготовка до удару.</span></li>
+      <li><h3>Техніка ударів</h3><span>Форхенд, бекхенд, подача, прийом, гра біля сітки та з льоту.</span></li>
+      <li><h3>Ігрові вправи</h3><span>Розіграші, стабільність, точність і тактика: куди і як грати, щоб вигравати очки.</span></li>
+      <li><h3>Розбір і план</h3><span>Підсумок заняття і завдання на наступне, щоб прогрес не зупинявся.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="prices" style="padding-top:0">
+  <div class="wrap">
+    <h2>Вартість занять</h2>
+    <div class="prices">
+      <article class="card">
+        <h3>Індивідуальне</h3>
+        <div class="price">1600 ₴ <small>у будні</small></div>
+        <p class="note">Ціна вже з орендою корту. Тренер повністю працює з вами.</p>
+        <table>
+          <thead><tr><th></th><th>Будні</th><th>Вихідні</th></tr></thead>
+          <tbody>
+            <tr><td>Тренер</td><td>800 ₴</td><td>800 ₴</td></tr>
+            <tr><td>Корт</td><td>800 ₴</td><td>900 ₴</td></tr>
+            <tr class="total"><td>Разом</td><td>1600 ₴</td><td>1700 ₴</td></tr>
+          </tbody>
+        </table>
+      </article>
+      <article class="card dark">
+        <span class="tag">Вигідно вдвох</span>
+        <h3>Парне</h3>
+        <div class="price">950 ₴ <small>з людини, будні</small></div>
+        <p class="note">Ціна з людини, вже з орендою корту (корт ділиться на двох).</p>
+        <table>
+          <thead><tr><th>З людини</th><th>Будні</th><th>Вихідні</th></tr></thead>
+          <tbody>
+            <tr><td>Тренер</td><td>550 ₴</td><td>550 ₴</td></tr>
+            <tr><td>Корт ÷ 2</td><td>400 ₴</td><td>450 ₴</td></tr>
+            <tr class="total"><td>Разом</td><td>950 ₴</td><td>1000 ₴</td></tr>
+          </tbody>
+        </table>
+      </article>
+      <article class="card">
+        <h3>Групове</h3>
+        <div class="price">4200 ₴ <small>абонемент</small></div>
+        <p class="note">Абонемент на 4 заняття в групі. Весело, динамічно і з грою проти різних суперників.</p>
+        <table>
+          <tbody>
+            <tr><td>Занять в абонементі</td><td>4</td></tr>
+            <tr class="total"><td>За одне заняття</td><td>1050 ₴</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+    <div class="foot">
+      <p><b>Оренда корту:</b> 800 ₴ у будні, 900 ₴ у вихідні. В індивідуальних і парних заняттях її вже враховано в ціні.</p>
+      <p><b>Перше тренування −50%</b> на роботу тренера. Наприклад, індивідуальне в будні: 400 ₴ + 800 ₴ корт = 1200 ₴.</p>
+      <p><b>Ціни в гривнях.</b> Час заняття узгоджуємо в месенджері.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band place" id="place">
+  <div class="wrap two">
+    <div>
+      <h2>Де тренуємось</h2>
+      <p class="soft">Ужгород. На зимовий сезон заняття проходять на кортах «Юність». Про зміну локації навесні напишу заздалегідь.</p>
+      <a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=%D0%9A%D0%BE%D1%80%D1%82%D0%B8%20%D0%AE%D0%BD%D1%96%D1%81%D1%82%D1%8C%20%D0%A3%D0%B6%D0%B3%D0%BE%D1%80%D0%BE%D0%B4">Відкрити на карті</a>
+    </div>
+    <div class="pin">
+      <span class="soft">Локація взимку</span>
+      <strong>Корти «Юність»</strong>
+      <span>м. Ужгород</span>
+    </div>
+  </div>
+</section>
+
+<section class="band contact" id="contact">
+  <div class="wrap">
+    <div>
+      <h2>Запишіться на перше тренування</h2>
+      <p class="note">Пишіть, куди вам зручно: Telegram, WhatsApp або Viber. Або просто телефонуйте.</p>
+      <a class="phone" href="tel:+380931223004">093 122 3004</a>
+    </div>
+    <div class="msgs">
+      <a class="btn solid" href="https://t.me/+380931223004">Написати в Telegram</a>
+      <a class="btn solid" href="https://wa.me/380931223004">Написати у WhatsApp</a>
+      <a class="btn" href="viber://chat?number=%2B380931223004">Написати у Viber</a>
+      <a class="btn" href="tel:+380931223004">Зателефонувати</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Тренування з тенісу · Ужгород, корти «Юність»</span>
+    <span>093 122 3004 · Telegram · WhatsApp · Viber</span>
+  </div>
+</footer>
+</body>
+</html>
