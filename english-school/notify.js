@@ -32,6 +32,18 @@ function send(lines) {
     });
 }
 
+// Повідомлення конкретному учневі (чат, у якому він підтверджував номер через бота).
+function sendTo(chatId, lines) {
+  const { token } = config.telegramBot;
+  if (!token || !chatId) return Promise.resolve(false);
+  return call(token, 'sendMessage', { chat_id: chatId, text: lines.filter(Boolean).join('\n'), parse_mode: 'HTML', disable_web_page_preview: true })
+    .then(() => true)
+    .catch((err) => {
+      console.error('Telegram:', err.message);
+      return false;
+    });
+}
+
 // Знаходить чат, у якому адміністратор написав боту (повідомлення читає tgbot.js), і надсилає тестове повідомлення.
 async function connect(token) {
   const me = await call(token, 'getMe');
@@ -83,4 +95,4 @@ const events = {
   ]),
 };
 
-module.exports = { send, connect, events };
+module.exports = { send, sendTo, connect, events, esc };

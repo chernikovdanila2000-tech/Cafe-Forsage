@@ -163,6 +163,9 @@ for (const table of ['orders', 'bookings']) {
 addColumn('attendance', 'format', "TEXT NOT NULL DEFAULT 'individual'");
 // Підтвердження номера телефону кодом з SMS.
 addColumn('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
+// Абонемент діє місяць від дня оплати: valid_until — останній день (за Києвом), reminded = 1 — нагадування вже надіслано.
+addColumn('orders', 'valid_until', 'TEXT');
+addColumn('orders', 'reminded', 'INTEGER NOT NULL DEFAULT 0');
 db.exec(`
   CREATE TABLE IF NOT EXISTS phone_codes (
     user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -231,7 +234,7 @@ const users = {
         (SELECT COALESCE(SUM(lessons), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS lessons_bought,
         (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id) AS lessons_held
       FROM users u ORDER BY u.created_at DESC
-    `).all();
+    `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
   },
   teachers() {
     return db.prepare('SELECT id, name, email FROM users WHERE is_teacher = 1 ORDER BY name').all();
@@ -269,7 +272,7 @@ const users = {
       FROM users u
       WHERE u.teacher_id = ?
       ORDER BY u.name
-    `).all(teacherId);
+    `).all(teacherId).map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
   },
 };
 
@@ -298,6 +301,31 @@ const sessions = {
     db.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now')").run();
   },
 };
+
+
+// ---------- Абонементи: термін дії ----------
+
+// Абонементи (на 4, 8, 12, 16 занять) будь-якого формату; разові заняття й автоматичні заявки — ні.
+const PACKAGE_IDS = ['pack4', 'monthly', 'pack12', 'pack16'];
+const isPackage = (order) => Boolean(order) && !order.auto && PACKAGE_IDS.includes(String(order.product || '').replace(/^(pair|group)_/, ''));
+
+// Київська дата 'YYYY-MM-DD' для моменту (Date) або UTC-рядка SQLite 'YYYY-MM-DD HH:MM:SS'.
+function kyivDate(value = new Date()) {
+  const d = value instanceof Date ? value : new Date(String(value).replace(' ', 'T') + 'Z');
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+function addDays(date, n) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+// Останній день абонемента: куплено 1 січня — діє по 31 січня; 15 січня — по 14 лютого; 31 січня — по 28 лютого.
+function validUntilFrom(startDate) {
+  const [y, m, d] = startDate.split('-').map(Number);
+  const lastOfNext = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const next = new Date(Date.UTC(y, m, Math.min(d, lastOfNext), 12)).toISOString().slice(0, 10);
+  return d > lastOfNext ? next : addDays(next, -1);
+}
 
 // ---------- Замовлення (разове заняття або абонемент) ----------
 
@@ -354,7 +382,24 @@ const orders = {
   },
   // Повертає true, якщо замовлення справді перейшло в «оплачено» (а не було оплачене раніше).
   markPaid(id) {
-    return db.prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now') WHERE id = ? AND status = 'pending'").run(id).changes > 0;
+    const done = db.prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now') WHERE id = ? AND status = 'pending'").run(id).changes > 0;
+    if (done && isPackage(this.byId(id))) db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(validUntilFrom(kyivDate()), id);
+    return done;
+  },
+  // Адміністратор змінює останній день абонемента (продовжити чи «заморозити»); нагадування надішлемо знову.
+  setValidUntil(id, date) {
+    db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(date, id);
+  },
+  markReminded(id) {
+    db.prepare('UPDATE orders SET reminded = 1 WHERE id = ?').run(id);
+  },
+  // Усі оплачені абонементи з учнем — для вкладки «Абонементи» й нагадувань.
+  packages() {
+    return db.prepare(`
+      SELECT o.*, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o JOIN users u ON u.id = o.user_id
+      WHERE o.status = 'paid' ORDER BY o.valid_until DESC, o.id DESC
+    `).all().filter(isPackage);
   },
   cancel(id) {
     db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'").run(id);
@@ -379,21 +424,52 @@ const orders = {
 const lessons = {
   // Скільки занять оплачено, проведено й лишилося.
   // byFormat — те саме окремо для індивідуальних, парних і групових занять.
+  // Кожна оплата окремо: скільки занять у ній, скільки проведено, скільки лишилося і до якого дня діє.
+  // Проведене заняття списуємо з оплати, яка того дня діяла й закінчується найраніше (разові заняття — безстрокові).
+  // Заняття абонемента, що вже закінчився, згоряють: expired = true, left рахується лише для чинних.
+  credits(userId, today = kyivDate()) {
+    const paid = db.prepare("SELECT * FROM orders WHERE user_id = ? AND status = 'paid' ORDER BY COALESCE(paid_at, created_at), id").all(userId)
+      .map((o) => {
+        const pkg = isPackage(o);
+        const start = o.paid_at ? kyivDate(o.paid_at) : kyivDate(o.created_at);
+        const until = pkg ? o.valid_until || validUntilFrom(start) : null;
+        return { order: o, id: o.id, format: o.format || 'individual', isPackage: pkg, start, until, bought: o.lessons, used: 0 };
+      });
+    const order = (a, b) => (a.until || '9999').localeCompare(b.until || '9999') || a.id - b.id;
+    for (const a of db.prepare('SELECT format, held_at FROM attendance WHERE user_id = ? ORDER BY held_at, id').all(userId)) {
+      const day = kyivDate(a.held_at);
+      const open = paid.filter((c) => c.format === (a.format || 'individual') && c.used < c.bought).sort(order);
+      const pick = open.find((c) => c.start <= day && (!c.until || day <= c.until)) || open[0];
+      if (pick) pick.used += 1;
+    }
+    for (const c of paid) {
+      c.expired = Boolean(c.until && c.until < today);
+      c.rest = c.bought - c.used;
+      c.left = c.expired ? 0 : c.rest;
+      c.burned = c.expired ? c.rest : 0;
+    }
+    return paid;
+  },
+  // Скільки занять оплачено, проведено й лишилося (згорілі заняття абонементів не рахуються).
+  // byFormat — те саме окремо для індивідуальних, парних і групових занять.
+  // packages — абонементи учня, active — чинні абонементи (ще діють), until — до якого дня діє найдовший із них.
   balance(userId) {
+    const credits = this.credits(userId);
     const byFormat = {};
     for (const f of FORMATS) byFormat[f] = { bought: 0, held: 0, left: 0 };
-    for (const r of db.prepare("SELECT format, COALESCE(SUM(lessons), 0) AS n FROM orders WHERE user_id = ? AND status = 'paid' GROUP BY format").all(userId)) {
-      (byFormat[r.format] ||= { bought: 0, held: 0, left: 0 }).bought = r.n;
+    for (const c of credits) {
+      const b = (byFormat[c.format] ||= { bought: 0, held: 0, left: 0 });
+      b.bought += c.bought; b.left += c.left;
     }
     for (const r of db.prepare('SELECT format, COUNT(*) AS n FROM attendance WHERE user_id = ? GROUP BY format').all(userId)) {
       (byFormat[r.format] ||= { bought: 0, held: 0, left: 0 }).held = r.n;
     }
     let bought = 0; let held = 0; let left = 0;
-    for (const b of Object.values(byFormat)) {
-      b.left = Math.max(b.bought - b.held, 0);
-      bought += b.bought; held += b.held; left += b.left;
-    }
-    return { bought, held, left, byFormat };
+    for (const b of Object.values(byFormat)) { bought += b.bought; held += b.held; left += b.left; }
+    const packages = credits.filter((c) => c.isPackage);
+    const active = packages.filter((c) => !c.expired);
+    const until = active.length ? active.map((c) => c.until).sort().pop() : null;
+    return { bought, held, left, byFormat, packages, active, until, credits };
   },
   // Списує проведене заняття. Формат — вказаний, або формат останнього запису учня, або будь-який, де лишилися заняття.
   markHeld(userId, format = null) {
@@ -569,6 +645,10 @@ const tgVerify = {
   byToken(token) {
     return db.prepare('SELECT * FROM tg_verify WHERE token = ?').get(token);
   },
+  chatOf(userId) {
+    const row = db.prepare('SELECT chat_id FROM tg_verify WHERE user_id = ? AND chat_id IS NOT NULL').get(userId);
+    return row ? row.chat_id : null;
+  },
   byChat(chatId) {
     return db.prepare('SELECT * FROM tg_verify WHERE chat_id = ? ORDER BY created_at DESC LIMIT 1').get(String(chatId));
   },
@@ -667,4 +747,9 @@ function ensureAdmin() {
   }
 }
 
-module.exports = { schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
+// Абонементи, оплачені до появи терміну дії: рахуємо місяць від дня оплати.
+for (const o of db.prepare("SELECT * FROM orders WHERE status = 'paid' AND valid_until IS NULL").all()) {
+  if (isPackage(o)) db.prepare('UPDATE orders SET valid_until = ? WHERE id = ?').run(validUntilFrom(kyivDate(o.paid_at || o.created_at)), o.id);
+}
+
+module.exports = { isPackage, kyivDate, addDays, validUntilFrom, schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };

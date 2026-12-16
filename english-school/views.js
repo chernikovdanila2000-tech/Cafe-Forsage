@@ -18,6 +18,10 @@ const date = (value, lang) =>
 const dateTime = (value, lang) =>
   value ? new Date(value.replace(' ', 'T') + 'Z').toLocaleString(LOCALES[lang], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }) : '';
 
+// Календарна дата 'YYYY-MM-DD' (останній день абонемента тощо).
+const day = (value, lang) =>
+  value ? new Date(`${value}T12:00:00Z`).toLocaleDateString(LOCALES[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+
 const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
 const MESSAGE_TYPES = {
@@ -27,6 +31,7 @@ const MESSAGE_TYPES = {
   review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
+  'admin.subSaved': 'success', booking_after_sub: 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
   'admin.teacherAssigned': 'success', 'admin.roleSaved': 'success', 'teacher.held': 'success',
 };
@@ -225,7 +230,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=34">
+<link rel="stylesheet" href="/styles.css?v=35">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -825,6 +830,8 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
           <div class="balance-num">${balance.left}</div>
           <p class="balance-caption">${T('dash.left')}</p>
           <p class="muted small">${T('dash.stats', { bought: balance.bought, held: balance.held })}</p>
+          ${(balance.active || []).map((c) => `<p class="sub-until">📅 ${t(lang, 'dash.subUntil', { name: h(orderName(c.order, lang)), date: day(c.until, lang), n: c.left })}</p>`).join('')}
+          ${(balance.packages || []).filter((c) => c.expired && c.burned > 0 && !(balance.active || []).length).slice(-1).map((c) => `<p class="sub-ended">${t(lang, 'dash.subEnded', { date: day(c.until, lang), n: c.burned })}</p>`).join('')}
           ${Object.entries(balance.byFormat || {}).some(([f, b]) => f !== 'individual' && b.bought) ? `
           <ul class="balance-formats">
             ${Object.entries(balance.byFormat).filter(([, b]) => b.bought).map(([f, b]) => `<li>${FORMAT_ICON[f]} ${formatLabel(f, lang)}: <b>${b.left}</b></li>`).join('')}
@@ -1455,7 +1462,7 @@ function notFound(ctx) {
 
 // ---------- Адмін-панель ----------
 
-const ADMIN_SECTIONS = ['overview', 'requests', 'students', 'schedule', 'orders', 'teachers', 'reviews', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'requests', 'students', 'schedule', 'orders', 'subscriptions', 'teachers', 'reviews', 'settings'];
 
 function adminLayout(ctx, active, { title, content, counts = {}, notice, error }) {
   const T = (key, vars) => t(ctx.lang, key, vars);
@@ -1587,6 +1594,38 @@ function adminOrders(ctx, { orders, counts }) {
   return adminLayout(ctx, 'orders', { title: T('admin.orders.title'), content, counts });
 }
 
+function adminSubscriptions(ctx, { rows, counts }) {
+  const { lang } = ctx;
+  const T = (key, vars) => t(lang, key, vars);
+  const pill = { active: 'pill-paid', ending: 'pill-pending', expired: 'pill-cancelled' };
+  const content = `
+    <p class="admin-hint">${T('admin.subs.hint')}</p>
+    ${rows.length ? `
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>${T('admin.col.name')}</th><th>${T('admin.subs.package')}</th><th>${T('admin.subs.bought')}</th><th>${T('admin.subs.until')}</th><th>${T('admin.subs.lessons')}</th><th>${T('admin.col.status')}</th></tr></thead>
+        <tbody>
+          ${rows.map((r) => `
+          <tr class="${r.state === 'ending' ? 'row-new' : ''}">
+            <td><b>${h(r.user_name)}</b><br><span class="muted small">${tel(r.user_phone)} · ${h(r.user_email)}</span></td>
+            <td>${h(orderName(r, lang))}<br><span class="muted small">${money(r.amount, lang)}</span></td>
+            <td class="nowrap">${day(r.start, lang)}</td>
+            <td class="nowrap">
+              <b>${day(r.until, lang)}</b>
+              <form method="post" action="/admin/subscriptions/${r.id}/until" class="assign-form">
+                <input type="date" name="until" value="${h(r.until)}" aria-label="${h(T('admin.subs.until'))}" required>
+                <button class="btn btn-small btn-ghost">${T('admin.subs.save')}</button>
+              </form>
+            </td>
+            <td class="nowrap">${T('admin.subs.count', { total: r.lessons, used: r.used, left: r.left })}${r.burned ? `<br><span class="muted small">${T('admin.subs.burned', { n: r.burned })}</span>` : ''}</td>
+            <td><span class="pill ${pill[r.state]}">${T(`admin.subs.state.${r.state}`)}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `<p class="muted">${T('admin.none')}</p>`}`;
+  return adminLayout(ctx, 'subscriptions', { title: T('admin.subs.title'), content, counts });
+}
+
 function adminStudents(ctx, { users, teachers, counts, notice }) {
   const { lang } = ctx;
   const T = (key) => t(lang, key);
@@ -1599,7 +1638,7 @@ function adminStudents(ctx, { users, teachers, counts, notice }) {
         <thead><tr><th>${T('admin.col.name')}</th><th>${T('admin.col.phone')}</th><th>${T('admin.col.level')}</th><th>${T('admin.col.teacher')}</th><th>${T('admin.col.left')}</th><th>${T('admin.col.held')}</th><th>${T('admin.col.paid')}</th><th>${T('admin.col.source')}</th><th>${T('admin.col.date')}</th><th></th></tr></thead>
         <tbody>
           ${users.map((u) => {
-            const left = Math.max(u.lessons_bought - u.lessons_held, 0);
+            const left = u.lessons_left;
             return `
           <tr>
             <td><b>${h(u.name)}</b>${u.is_admin ? ` <span class="pill pill-paid">${T('admin.adminTag')}</span>` : ''}${u.is_teacher ? ` <span class="pill pill-teacher">${T('admin.teacherTag')}</span>` : ''}<br><span class="muted small">${h(u.email)}</span></td>
@@ -1991,6 +2030,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts }) {
 }
 
 module.exports = {
+  adminSubscriptions,
   orderName, formatParty, formatBadge,
   home, thanks, authPage, teacherReviews, advent, adventLive, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
   adminOverview, adminRequests, adminOrders, adminStudents, adminTeachers, adminReviews, adminSettings,

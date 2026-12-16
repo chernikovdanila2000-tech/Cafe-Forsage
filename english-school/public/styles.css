@@ -864,3 +864,7 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .receipt-link img, .receipt-pdf { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
 .receipt-pdf { display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); font-size: .7rem; font-weight: 800; }
 .row-receipt td { background: #f3f9f5; }
+
+/* Термін дії абонемента в кабінеті */
+.sub-until { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); font-size: 14px; }
+.sub-ended { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }

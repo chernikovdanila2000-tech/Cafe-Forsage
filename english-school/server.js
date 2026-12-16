@@ -290,12 +290,13 @@ app.get('/schedule/:id', (req, res) => {
   if (!teacher) return notFound(req, res);
   const user = req.user;
   const student = user && !user.is_teacher && !user.is_admin;
+  const info = student ? bookingInfo(user) : null;
   res.send(views.schedulePage(ctx(req), {
     teacher,
     hasSchedule: Object.keys(db.schedule.get(teacher.id)).length > 0,
-    freeSlots: slots.grid(teacher.id, user && user.id),
+    freeSlots: cutSlots(slots.grid(teacher.id, user && user.id), info && info.bookUntil),
     student,
-    ...(student ? (({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked }) => ({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked }))(bookingInfo(user)) : { canBook: 0, trial: false, trialBooked: null }),
+    ...(info ? (({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked, bookUntil: until }) => ({ canBook, canByFormat, maxPick, unpaidCount, trial, trialBooked, bookUntil: until }))(info) : { canBook: 0, trial: false, trialBooked: null }),
     isMine: student && user.teacher_id === teacher.id,
   }));
 });
@@ -524,16 +525,29 @@ app.get('/dashboard', requireUser, (req, res) => {
 // Пробний урок (безкоштовний) — лише для учня, у якого ще не було жодних занять, записів чи оплат.
 // Які майбутні записи ще не покриті оплатою: у кожному форматі — найпізніші понад оплачений залишок.
 // Щойно учень оплачує, ці записи автоматично стають оплаченими.
+// Заняття абонемента покриває лише записи до останнього дня абонемента; разові оплачені — будь-які.
 function unpaidIds(studentId, upcoming = db.bookings.upcoming({ from: slots.now(), studentId })) {
-  const { byFormat } = db.lessons.balance(studentId);
+  const { credits } = db.lessons.balance(studentId);
   const ids = new Set();
   for (const f of config.FORMATS) {
-    const list = upcoming.filter((b) => b.kind !== 'trial' && (b.format || 'individual') === f);
-    const extra = Math.max(list.length - (byFormat[f] ? byFormat[f].left : 0), 0);
-    list.slice(list.length - extra).forEach((b) => ids.add(b.id));
+    const pool = credits.filter((c) => c.format === f && c.left > 0).map((c) => ({ until: c.until || '9999-12-31', left: c.left }))
+      .sort((a, b) => a.until.localeCompare(b.until));
+    for (const b of upcoming.filter((x) => x.kind !== 'trial' && (x.format || 'individual') === f)) {
+      const c = pool.find((x) => x.left > 0 && b.date <= x.until);
+      if (c) c.left -= 1; else ids.add(b.id);
+    }
   }
   return ids;
 }
+
+// Останній день, на який учень із чинним абонементом може записатися (null — обмеження немає).
+// Якщо в учня є ще й безстрокові разові заняття цього формату — дату не обмежуємо.
+function bookUntil(balance, format = null) {
+  const list = balance.credits.filter((c) => c.left > 0 && (!format || c.format === format));
+  if (!list.length || list.some((c) => !c.until)) return null;
+  return list.map((c) => c.until).sort().pop();
+}
+const cutSlots = (days, until) => (until ? days.filter((d) => d.date <= until) : days);
 
 // Тримає автоматичні заявки на оплату в актуальному стані: стільки разових занять, скільки записів не покрито оплатою.
 // Повертає змінені заявки — про них пишемо адміністратору в Telegram.
@@ -607,8 +621,12 @@ function bookingInfo(user) {
   const hasSchedule = user.teacher_id ? Object.keys(db.schedule.get(user.teacher_id)).length > 0 : false;
   // Майбутній пробний урок — щоб пояснити, що платити за нього не треба.
   // (лише поки учень нічого не купував — інакше показуємо звичайну підказку про оплату).
-  const trialBooked = db.lessons.balance(user.id).bought ? null : upcoming.find((b) => b.kind === 'trial') || null;
-  return { upcoming, canBook, canByFormat, maxPick, unpaidByFormat, unpaidCount: unpaid.size, trial, trialBooked, hasSchedule, freeSlots: user.teacher_id ? slots.grid(user.teacher_id, user.id) : [] };
+  const balance = db.lessons.balance(user.id);
+  const trialBooked = balance.bought ? null : upcoming.find((b) => b.kind === 'trial') || null;
+  // Чинний абонемент: записатися можна лише на дні до його завершення.
+  const until = bookUntil(balance);
+  return { upcoming, canBook, canByFormat, maxPick, unpaidByFormat, unpaidCount: unpaid.size, trial, trialBooked, hasSchedule, bookUntil: until,
+    freeSlots: user.teacher_id ? cutSlots(slots.grid(user.teacher_id, user.id), until) : [] };
 }
 
 const bookingLine = (b) => `${b.date.split('-').reverse().join('.')} о ${b.time}`;
@@ -636,6 +654,9 @@ app.post('/book', requireUser, (req, res) => {
   // Формат звичайних занять: обраний учнем або той, у якому є оплачені заняття, інакше — індивідуальний.
   const format = config.FORMATS.includes(req.body.format) ? req.body.format
     : config.FORMATS.find((f) => info.canByFormat[f] > 0) || 'individual';
+  // Абонемент діє до певного дня: на пізніші дати записатися не можна (поки абонемент не продовжено).
+  const until = bookUntil(db.lessons.balance(user.id), format);
+  if (until && picked.some(([date], i) => !(info.trial && i === 0) && date > until)) return back('booking_after_sub');
   const party = db.orders.lastParty(user.id, format);
   // Найперший обраний час нового учня — безкоштовний пробний урок; спершу питаємо, де з учнем зв'язатися.
   let contact = null;
@@ -960,6 +981,7 @@ app.get('/payment/success', requireUser, (req, res) => res.redirect('/dashboard?
 
 function adminCounts() {
   return {
+    subscriptions: subscriptionRows().filter((r) => r.state === 'ending').length,
     requests: db.requests.all().filter((r) => r.status === 'new').length,
     orders: db.orders.all().filter((o) => o.status === 'pending').length,
     reviews: db.reviews.pendingCount(),
@@ -1043,6 +1065,60 @@ admin.post('/orders/:id/cancel', (req, res) => {
   }
   res.redirect('/admin/orders?msg=admin.cancelled');
 });
+
+// ---------- Абонементи (лише для адміністратора) ----------
+
+// Стан абонемента: active — діє; ending — закінчується за 3 дні або раніше; expired — завершився.
+const REMIND_DAYS = 3;
+function subscriptionRows() {
+  const today = db.kyivDate();
+  const soon = db.addDays(today, REMIND_DAYS);
+  const cache = new Map();
+  return db.orders.packages().map((o) => {
+    if (!cache.has(o.user_id)) cache.set(o.user_id, db.lessons.credits(o.user_id, today));
+    const c = cache.get(o.user_id).find((x) => x.id === o.id) || { used: 0, rest: o.lessons, left: o.lessons, burned: 0, until: o.valid_until };
+    const state = c.until < today ? 'expired' : c.until <= soon ? 'ending' : 'active';
+    return { ...o, start: db.kyivDate(o.paid_at || o.created_at), until: c.until, used: c.used, left: c.left, burned: c.burned, state };
+  }).sort((a, b) => ({ ending: 0, active: 1, expired: 2 }[a.state] - { ending: 0, active: 1, expired: 2 }[b.state]) || a.until.localeCompare(b.until));
+}
+
+admin.get('/subscriptions', (req, res) => {
+  res.send(views.adminSubscriptions(ctx(req), { rows: subscriptionRows(), counts: adminCounts() }));
+});
+
+admin.post('/subscriptions/:id/until', (req, res) => {
+  const order = db.orders.byId(Number(req.params.id));
+  const until = String(req.body.until || '');
+  if (order && db.isPackage(order) && order.status === 'paid' && /^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    db.orders.setValidUntil(order.id, until);
+    syncHoldOrders(order.user_id);
+  }
+  res.redirect('/admin/subscriptions?msg=admin.subSaved');
+});
+
+// Нагадування за REMIND_DAYS дні до кінця абонемента: учневі в Telegram (якщо він підключав бота) і адміністратору.
+function remindSubscriptions() {
+  const fmt = (d) => d.split('-').reverse().join('.');
+  for (const r of subscriptionRows()) {
+    if (r.state !== 'ending' || r.reminded) continue;
+    db.orders.markReminded(r.id);
+    const name = views.orderName(r, 'uk');
+    const left = r.left > 0 ? `Залишилось занять: <b>${r.left}</b> — встигніть їх використати.` : 'Усі заняття вже використано.';
+    notify.sendTo(db.tgVerify.chatOf(r.user_id), [
+      `⏰ <b>Ваш абонемент закінчується ${fmt(r.until)}</b>`,
+      `${notify.esc(name)}`,
+      left,
+      `Після ${fmt(r.until)} записатися на заняття можна лише з новим абонементом.`,
+      config.siteUrl && `Продовжити: ${config.siteUrl}/dashboard`,
+    ]);
+    notify.send([
+      `⏰ <b>Абонемент закінчується ${fmt(r.until)}</b>`,
+      `${notify.esc(r.user_name)} · ${notify.esc(r.user_phone || r.user_email)}`,
+      `${notify.esc(name)} · проведено ${r.used}, лишилось ${r.left}`,
+      config.siteUrl && `${config.siteUrl}/admin/subscriptions`,
+    ]);
+  }
+}
 
 const renderStudents = (req, res, notice) => {
   res.send(views.adminStudents(ctx(req), { users: db.users.all(), teachers: db.users.teachers(), counts: adminCounts(), notice }));
@@ -1282,6 +1358,11 @@ app.use((err, req, res, next) => {
 app.listen(config.port, '0.0.0.0', () => {
   console.log(`${config.schoolName} працює на порту ${config.port}: http://localhost:${config.port}`);
   tgbot.start(); // читаємо повідомлення бота: підтвердження номера й підключення сповіщень
+  // Раз на годину перевіряємо абонементи, що скоро закінчуються.
+  const remind = () => { try { remindSubscriptions(); } catch (err) { console.error('Нагадування:', err.message); } };
+  const every = Number(process.env.REMIND_EVERY_MS) || 60 * 60 * 1000;
+  setTimeout(remind, Math.min(5000, every)).unref();
+  setInterval(remind, every).unref();
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') console.error(`\n  Порт ${config.port} уже зайнятий. Запустіть на іншому: PORT=8080 npm start\n`);
   else console.error(err);
