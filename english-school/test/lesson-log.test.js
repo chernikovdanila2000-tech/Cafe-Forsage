@@ -1,4 +1,4 @@
-// Облік занять: адміністратор додає заняття вручну, викладач позначає й записує проведені, звіт по грошах.
+// Облік занять: адміністратор додає заняття вручну, викладач позначає й записує проведені.
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,7 +18,14 @@ function addDays(date, n) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-const month = () => kyivToday().slice(0, 7);
+// Проведені заняття учня з бази: [{ kind, note, amount (оплата напряму), received_by }].
+function held(name) {
+  const db = new DatabaseSync(path.join(site.dir, 'school.db'));
+  const rows = db.prepare(`SELECT a.kind, a.note, a.teacher_id, o.amount, o.received_by FROM attendance a JOIN users u ON u.id = a.user_id
+    LEFT JOIN orders o ON o.id = a.order_id WHERE u.name = ? ORDER BY a.id`).all(name);
+  db.close();
+  return rows;
+}
 const post = (b, url, form) => b.request(url, { method: 'POST', body: new URLSearchParams(form).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
 
 before(async () => {
@@ -69,11 +76,13 @@ test('минуле заняття з розкладу: викладач позн
   assert.match(plain((await teacher.request('/teacher')).text), /Минулі заняття без позначки: 0/);
   // Другий раз позначити не можна.
   await post(teacher, `/bookings/${id}/held`, { paid: '400' });
-  const report = plain((await admin.request(`/admin/report?month=${yesterday.slice(0, 7)}`)).text);
-  assert.match(report, /Проведено занять\s*1|Усі заняття за місяць: 1/);
+  const rows = held('Ігор Напряму');
+  assert.equal(rows.length, 1, 'записано один раз');
+  assert.equal(rows[0].amount, 400);
+  assert.equal(rows[0].received_by, ids.teacher, 'гроші отримав викладач');
 });
 
-test('викладач записує заняття, якого не було в розкладі; звіт рахує виплату й гроші', async () => {
+test('викладач записує заняття, якого не було в розкладі', async () => {
   const today = kyivToday();
   const r = await post(teacher, '/teacher/lessons', { student_id: '', new_name: 'Марко', new_phone: '+380931234567', date: today, format: 'individual', kind: 'lesson', paid: '600', note: 'домовились у вайбері' });
   assert.match(r.location, /teacher\.lessonSaved/);
@@ -82,26 +91,23 @@ test('викладач записує заняття, якого не було �
   await new Promise((res) => setTimeout(res, 150));
   assert.ok(site.telegram.messages.some((m) => m.includes('Викладач записав заняття') && m.includes('600')));
 
-  await post(admin, `/admin/teachers/${ids.teacher}/rates`, { rate: '300', trial_rate: '100', month: month() });
-  const report = plain((await admin.request(`/admin/report?month=${month()}`)).text);
-  assert.match(report, /Марко/);
-  assert.match(report, /домовились у вайбері/);
-  assert.match(report, /гроші у викладача/);
-  // Якщо вчорашнє заняття того ж місяця — 2 заняття (400 + 600 напряму), інакше 1 (600).
-  const both = addDays(today, -1).slice(0, 7) === month();
-  const pay = both ? 600 : 300;
-  const received = both ? 1000 : 600;
-  const fmt = (n) => n.toLocaleString('uk-UA').replace(/\s/g, '\\s?');
-  assert.match(report, new RegExp(`Викладач передає школі: ${fmt(received - pay)} ₴`));
-  assert.match(plain((await teacher.request('/teacher')).text), new RegExp(`Передати школі\\s*${fmt(received - pay)} ₴`));
-  assert.equal((await teacher.request('/admin/report')).status >= 300, true, 'звіт в адмінці — лише для адміністратора');
+  const rows = held('Марко');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].note, 'домовились у вайбері');
+  assert.equal(rows[0].amount, 600);
+  assert.equal(rows[0].teacher_id, ids.teacher);
+  const page = plain((await teacher.request('/teacher')).text);
+  assert.doesNotMatch(page, /Мій звіт/, 'звіту в кабінеті викладача немає');
+  assert.equal((await admin.request('/admin/report')).status, 404, 'звіту в адмінці немає');
+  assert.doesNotMatch((await admin.request('/admin')).text, /href="\/admin\/report"/);
 });
 
-test('адмін записує вже проведене заняття (минула дата) — воно одразу у звіті', async () => {
+test('адмін записує вже проведене заняття (минула дата) — воно одразу записане як проведене', async () => {
   const yesterday = addDays(kyivToday(), -1);
   const r = await post(admin, '/admin/lessons', { student_id: '', new_name: 'Оля', new_phone: '+380501112299', teacher_id: String(ids.teacher), date: yesterday, time: '12:00', format: 'pair', kind: 'lesson', payment: 'direct', paid: '450' });
   assert.match(r.location, /admin\.lessonHeld/);
-  const report = plain((await admin.request(`/admin/report?month=${yesterday.slice(0, 7)}`)).text);
-  assert.match(report, /Оля/);
-  assert.match(report, /450 ₴/);
+  const rows = held('Оля');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].amount, 450);
+  assert.equal(rows[0].received_by, null, 'оплату отримала школа');
 });

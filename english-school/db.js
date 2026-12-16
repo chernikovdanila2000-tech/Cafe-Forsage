@@ -251,14 +251,11 @@ const users = {
     `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
   },
   teachers() {
-    return db.prepare('SELECT id, name, email, rate, trial_rate FROM users WHERE is_teacher = 1 ORDER BY name').all();
+    return db.prepare('SELECT id, name, email FROM users WHERE is_teacher = 1 ORDER BY name').all();
   },
   // Учні (не викладачі й не адміністратори) — для ручного додавання заняття.
   students() {
     return db.prepare('SELECT id, name, email, phone, teacher_id FROM users WHERE is_teacher = 0 AND is_admin = 0 ORDER BY name').all();
-  },
-  setRates(id, rate, trialRate) {
-    db.prepare('UPDATE users SET rate = ?, trial_rate = ? WHERE id = ? AND is_teacher = 1').run(rate, trialRate, id);
   },
   // Учень, який записався напряму (не через сайт): шукаємо за телефоном, інакше створюємо акаунт без входу
   // (технічна пошта, випадковий пароль — за потреби адміністратор видасть пароль кнопкою «Новий пароль»).
@@ -507,24 +504,6 @@ const lessons = {
   record({ studentId, teacherId = null, date, format = 'individual', kind = 'lesson', bookingId = null, orderId = null, note = null }) {
     db.prepare('INSERT INTO attendance (user_id, format, teacher_id, booking_id, lesson_date, kind, order_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(studentId, format, teacherId, bookingId, date || kyivDate(), kind, orderId, note);
-  },
-  // Звіт за місяць ('YYYY-MM'): кожне проведене заняття з викладачем, учнем і вартістю (частка оплати, з якої його списано).
-  report(month) {
-    const users = db.prepare(`SELECT DISTINCT u.id, u.name, u.teacher_id FROM attendance a JOIN users u ON u.id = a.user_id
-      WHERE substr(COALESCE(a.lesson_date, a.held_at), 1, 7) <= ?`).all(month);
-    const out = [];
-    for (const u of users) {
-      for (const a of this.allocate(u.id).rows.filter((x) => x.day.slice(0, 7) === month)) {
-        const o = a.credit && a.credit.order;
-        out.push({
-          id: a.id, date: a.day, kind: a.kind, format: a.format, note: a.note, bookingId: a.booking_id,
-          studentId: u.id, studentName: u.name, teacherId: a.teacher_id || u.teacher_id || null,
-          orderId: o ? o.id : null, value: o ? Math.round((o.amount / o.lessons) * 100) / 100 : 0,
-          receivedBy: o ? o.received_by : null, unpaid: a.kind === 'lesson' && !o,
-        });
-      }
-    }
-    return out.sort((x, y) => x.date.localeCompare(y.date) || x.id - y.id);
   },
   // Скільки занять оплачено, проведено й лишилося (згорілі заняття абонементів не рахуються).
   // byFormat — те саме окремо для індивідуальних, парних і групових занять.
