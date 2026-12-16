@@ -868,3 +868,20 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 /* Термін дії абонемента в кабінеті */
 .sub-until { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); font-size: 14px; }
 .sub-ended { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+
+/* Облік занять і звіт */
+.log-panel { margin: 18px 0; }
+.log-panel summary { cursor: pointer; }
+.log-form { display: grid; gap: 12px; margin-top: 12px; max-width: 640px; }
+.log-new { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.log-pay { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.log-pay input[type="number"] { width: 110px; margin-left: 6px; }
+.mark-form { display: inline-flex; gap: 6px; align-items: center; }
+.mark-form input { width: 120px; }
+.rate-form { display: grid; gap: 4px; }
+.rate-form input { width: 90px; }
+.month-form { margin: 8px 0 16px; }
+.report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.report-card { display: flex; flex-direction: column; gap: 4px; }
+.report-card b { font-size: 24px; }
+@media (max-width: 600px) { .log-new { grid-template-columns: 1fr; } }

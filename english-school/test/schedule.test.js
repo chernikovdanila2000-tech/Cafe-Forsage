@@ -163,7 +163,7 @@ test('скасування: оплачене — лише перенести; б
   assert.equal([...dash.matchAll(/\/bookings\/(\d+)\/cancel/g)].length, 0);
   assert.match(plain(dash), /Оплачене — перенести можна за домовленістю з викладачем/);
 
-  const rows = (await admin.request('/admin/schedule')).text.split('<tr>').filter((row) => row.includes('Софія'));
+  const rows = (await admin.request('/admin/schedule')).text.split('<tr>').filter((row) => row.includes('Софія') && row.includes('/cancel'));
   const [nearId, farId] = rows.map((row) => row.match(/\/bookings\/(\d+)\/cancel/)[1]);
   const paid = await other.request(`/bookings/${farId}/cancel`, { method: 'POST' });
   assert.match(paid.location, /booking_paid/);

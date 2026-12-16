@@ -171,7 +171,7 @@ test('кожен запис питає контакт; скасований пр
   const free = slotsOf((await u.request('/dashboard')).text);
   await u.request('/book', { method: 'POST', form: { slot: free.at(-15), contact_method: 'telegram', contact_value: '@ostap' } });
   // Адмін скасовує пробний — учень не отримує ще один пробний.
-  const row = (await admin.request('/admin/schedule')).text.split('<tr>').find((r) => r.includes('Остап'));
+  const row = (await admin.request('/admin/schedule')).text.split('<tr>').find((r) => r.includes('Остап') && r.includes('/cancel'));
   await admin.request(`/bookings/${row.match(/\/bookings\/(\d+)\/cancel/)[1]}/cancel`, { method: 'POST' });
   const dash = (await u.request('/dashboard')).text;
   assert.doesNotMatch(plain(dash), /Пробний урок — безкоштовно/);

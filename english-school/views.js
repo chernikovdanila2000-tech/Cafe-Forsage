@@ -32,6 +32,8 @@ const MESSAGE_TYPES = {
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
   'admin.subSaved': 'success', booking_after_sub: 'error',
+  'admin.marked': 'success', 'teacher.marked': 'success', 'admin.lessonAdded': 'success', 'admin.lessonHeld': 'success', 'admin.lessonTaken': 'error',
+  'admin.lessonError': 'error', 'admin.ratesSaved': 'success', 'teacher.lessonSaved': 'success', 'teacher.lessonError': 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
   'admin.teacherAssigned': 'success', 'admin.roleSaved': 'success', 'teacher.held': 'success',
 };
@@ -230,7 +232,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=35">
+<link rel="stylesheet" href="/styles.css?v=36">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -1462,7 +1464,7 @@ function notFound(ctx) {
 
 // ---------- Адмін-панель ----------
 
-const ADMIN_SECTIONS = ['overview', 'requests', 'students', 'schedule', 'orders', 'subscriptions', 'teachers', 'reviews', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'requests', 'students', 'schedule', 'orders', 'subscriptions', 'report', 'teachers', 'reviews', 'settings'];
 
 function adminLayout(ctx, active, { title, content, counts = {}, notice, error }) {
   const T = (key, vars) => t(ctx.lang, key, vars);
@@ -1972,9 +1974,9 @@ function trialsBlock(upcoming, lang, { showTeacher }) {
     ${trials.length ? bookingsTable(trials, lang, { showTeacher }) : `<p class="muted">${t(lang, 'trial.listEmpty')}</p>`}`;
 }
 
-function teacherHome(ctx, { students, upcoming = [], availability = {}, hours = [] }) {
+function teacherHome(ctx, { students, upcoming = [], availability = {}, hours = [], unmarked = [], today = '', month = '', mine = null }) {
   const { lang } = ctx;
-  const T = (key) => t(lang, key);
+  const T = (key, vars) => t(lang, key, vars);
   const body = `
 <section class="dash">
   <div class="container">
@@ -1985,6 +1987,26 @@ function teacherHome(ctx, { students, upcoming = [], availability = {}, hours = 
       </div>
       <form method="post" action="/logout"><button class="btn btn-ghost btn-small" type="submit">${T('dash.logout')}</button></form>
     </div>
+
+    ${mine ? `<h2 class="dash-title" id="report">📊 ${T('report.mine')}</h2>${teacherReportCard(mine, month, lang)}` : ''}
+    ${unmarkedBlock(unmarked, lang, { showTeacher: false, cashLabel: T('log.cashTeacher') })}
+    <details class="panel log-panel" id="log"${['teacher.lessonError'].includes(ctx.msg) ? ' open' : ''}>
+      <summary><b>📝 ${T('log.teacherTitle')}</b></summary>
+      <p class="admin-hint">${T('log.teacherHint')}</p>
+      <form method="post" action="/teacher/lessons" class="log-form">
+        ${studentPicker(students, lang)}
+        <div class="log-new">
+          <label class="field"><span>${T('report.date')}</span><input type="date" name="date" value="${h(today)}" max="${h(today)}" required></label>
+          <label class="field"><span>${T('report.kind')}</span><select name="format">${fmtOptions(lang)}</select></label>
+        </div>
+        <div class="log-new">
+          <label class="field"><span>${T('log.kindLabel')}</span><select name="kind"><option value="lesson">${T('log.kindLesson')}</option><option value="trial">${T('report.trial')}</option></select></label>
+          <label class="field"><span>${T('log.cashTeacher')}</span><input type="number" name="paid" min="0" step="1" placeholder="0"></label>
+        </div>
+        <label class="field"><span>${T('report.note')}</span><input name="note" maxlength="200"></label>
+        <button class="btn btn-dark">${T('log.saveBtn')}</button>
+      </form>
+    </details>
 
     ${trialsBlock(upcoming, lang, { showTeacher: false })}
     <h2 class="dash-title">${T('teacher.upcoming')}</h2>
@@ -2002,11 +2024,157 @@ function teacherHome(ctx, { students, upcoming = [], availability = {}, hours = 
   return layout(ctx, { title: T('teacher.title'), body, bodyClass: 'page-app', noindex: true });
 }
 
-function adminSchedule(ctx, { upcoming, teachers, counts }) {
+
+// ---------- Облік занять: спільні блоки ----------
+
+const fmtOptions = (lang, selected = 'individual') => config.FORMATS.map((f) => `<option value="${f}"${f === selected ? ' selected' : ''}>${h(formatLabel(f, lang))}</option>`).join('');
+const uah = (v, lang) => money(Math.round(v), lang);
+
+// Минулі записи без позначки: «Проведено» (з можливою оплатою напряму) або «Не відбулося».
+function unmarkedBlock(list, lang, { showTeacher, cashLabel }) {
+  const T = (key, vars) => t(lang, key, vars);
+  return `
+    <h2 class="dash-title" id="unmarked">✅ ${T('log.unmarkedTitle', { n: list.length })}</h2>
+    <p class="admin-hint">${T('log.unmarkedHint')}</p>
+    ${list.length ? `
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>${T('admin.col.when')}</th><th>${T('admin.col.student')}</th>${showTeacher ? `<th>${T('admin.col.teacher')}</th>` : ''}<th></th></tr></thead>
+        <tbody>
+          ${list.map((b) => `
+          <tr>
+            <td class="nowrap"><b>${h(capital(dayLabel(b.date, lang)))}</b> · ${h(b.time)}${b.kind === 'trial' ? `<br><span class="tag tag-accent">${t(lang, 'trial.badge', { min: config.trialMinutes })}</span>` : b.format && b.format !== 'individual' ? `<br>${formatBadge(b, lang)}` : ''}</td>
+            <td>${h(b.student_name)}<br><span class="muted small">${tel(b.student_phone)}</span></td>
+            ${showTeacher ? `<td>${h(b.teacher_name)}</td>` : ''}
+            <td class="actions">
+              <form method="post" action="/bookings/${b.id}/held" class="mark-form">
+                ${b.kind === 'trial' ? '' : `<input type="number" name="paid" min="0" step="1" placeholder="${h(cashLabel)}" aria-label="${h(cashLabel)}">`}
+                <button class="btn btn-small btn-dark">${T('log.held')}</button>
+              </form>
+              <form method="post" action="/bookings/${b.id}/missed" data-confirm="${h(T('log.missedConfirm'))}"><button class="btn btn-small btn-ghost">${T('log.missed')}</button></form>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `<p class="muted">${T('log.unmarkedNone')}</p>`}`;
+}
+
+// Вибір учня: зі списку або новий (ім'я + телефон) — для тих, хто домовився напряму.
+function studentPicker(students, lang) {
+  const T = (key) => t(lang, key);
+  return `
+    <label class="field"><span>${T('log.student')}</span>
+      <select name="student_id">
+        <option value="">${h(T('log.newStudent'))}</option>
+        ${students.map((u) => `<option value="${u.id}">${h(u.name)}${u.phone ? ` · ${h(u.phone)}` : ''}</option>`).join('')}
+      </select>
+    </label>
+    <div class="log-new">
+      <label class="field"><span>${T('log.newName')}</span><input name="new_name" maxlength="80"></label>
+      <label class="field"><span>${T('log.newPhone')}</span><input name="new_phone" type="tel" maxlength="30" placeholder="+380"></label>
+    </div>`;
+}
+
+// Звіт викладача за місяць (у його кабінеті).
+function teacherReportCard(x, month, lang) {
+  const T = (key, vars) => t(lang, key, vars);
+  return `
+    <div class="report-cards">
+      <div class="panel report-card"><span class="muted small">${T('report.lessons')}</span><b>${x.lessons}</b>${x.trials ? `<span class="muted small">+ ${T('report.trialsN', { n: x.trials })}</span>` : ''}</div>
+      <div class="panel report-card"><span class="muted small">${T('report.pay')}</span><b>${uah(x.pay, lang)}</b></div>
+      <div class="panel report-card"><span class="muted small">${T('report.received')}</span><b>${uah(x.received, lang)}</b></div>
+      <div class="panel report-card"><span class="muted small">${T(x.toTeacher >= 0 ? 'report.toTeacher' : 'report.toSchool')}</span><b>${uah(Math.abs(x.toTeacher), lang)}</b></div>
+    </div>
+    <form method="get" action="" class="month-form"><label>${T('report.month')} <input type="month" name="month" value="${h(month)}"></label> <button class="btn btn-small btn-ghost">${T('report.show')}</button></form>`;
+}
+
+function adminReport(ctx, { month, rows, lessons, teachers, counts }) {
+  const { lang } = ctx;
+  const T = (key, vars) => t(lang, key, vars);
+  const sum = (k) => rows.reduce((a, x) => a + x[k], 0);
+  const name = (id) => (teachers.find((x) => x.id === id) || {}).name || T('report.noTeacher');
+  const content = `
+    <p class="admin-hint">${T('report.hint')}</p>
+    <form method="get" action="/admin/report" class="month-form"><label>${T('report.month')} <input type="month" name="month" value="${h(month)}"></label> <button class="btn btn-small btn-ghost">${T('report.show')}</button></form>
+    <div class="report-cards">
+      <div class="panel report-card"><span class="muted small">${T('report.lessons')}</span><b>${sum('lessons')}</b>${sum('trials') ? `<span class="muted small">+ ${T('report.trialsN', { n: sum('trials') })}</span>` : ''}</div>
+      <div class="panel report-card"><span class="muted small">${T('report.revenue')}</span><b>${uah(sum('revenue'), lang)}</b></div>
+      <div class="panel report-card"><span class="muted small">${T('report.payAll')}</span><b>${uah(sum('pay'), lang)}</b></div>
+      <div class="panel report-card"><span class="muted small">${T('report.school')}</span><b>${uah(sum('school'), lang)}</b></div>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>${T('admin.col.teacher')}</th><th>${T('report.lessons')}</th><th>${T('report.revenue')}</th><th>${T('report.rate')}</th><th>${T('report.pay')}</th><th>${T('report.received')}</th><th>${T('report.settle')}</th><th>${T('report.school')}</th></tr></thead>
+        <tbody>
+          ${rows.filter((x) => x.teacher || x.lessons || x.trials).map((x) => `
+          <tr>
+            <td><b>${h(x.teacher ? x.teacher.name : T('report.noTeacher'))}</b></td>
+            <td class="nowrap"><b>${x.lessons}</b>${x.trials ? ` + ${T('report.trialsN', { n: x.trials })}` : ''}${x.unpaid ? `<br><span class="pill pill-pending">${T('report.unpaidN', { n: x.unpaid })}</span>` : ''}</td>
+            <td class="nowrap">${uah(x.revenue, lang)}</td>
+            <td>${x.teacher ? `
+              <form method="post" action="/admin/teachers/${x.teacher.id}/rates" class="rate-form">
+                <input type="hidden" name="month" value="${h(month)}">
+                <label class="small">${T('report.perLesson')} <input type="number" name="rate" min="0" step="1" value="${x.teacher.rate || 0}"></label>
+                <label class="small">${T('report.perTrial')} <input type="number" name="trial_rate" min="0" step="1" value="${x.teacher.trial_rate || 0}"></label>
+                <button class="btn btn-small btn-ghost">${T('admin.subs.save')}</button>
+              </form>` : '—'}</td>
+            <td class="nowrap"><b>${uah(x.pay, lang)}</b></td>
+            <td class="nowrap">${uah(x.received, lang)}</td>
+            <td class="nowrap">${x.teacher ? `${T(x.toTeacher >= 0 ? 'report.payTeacher' : 'report.teacherOwes')}: <b>${uah(Math.abs(x.toTeacher), lang)}</b>` : '—'}</td>
+            <td class="nowrap">${uah(x.school, lang)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    <h2 class="dash-title">${T('report.list', { n: lessons.length })}</h2>
+    ${lessons.length ? `
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>${T('report.date')}</th><th>${T('admin.col.teacher')}</th><th>${T('admin.col.student')}</th><th>${T('report.kind')}</th><th>${T('report.value')}</th><th>${T('report.note')}</th></tr></thead>
+        <tbody>
+          ${lessons.map((r) => `
+          <tr>
+            <td class="nowrap">${h(r.date.split('-').reverse().join('.'))}</td>
+            <td>${h(name(r.teacherId))}</td>
+            <td>${h(r.studentName)}</td>
+            <td>${r.kind === 'trial' ? T('report.trial') : h(formatLabel(r.format, lang))}${r.bookingId ? '' : ` <span class="muted small">${T('report.direct')}</span>`}</td>
+            <td class="nowrap">${r.unpaid ? `<span class="pill pill-pending">${T('report.unpaid')}</span>` : uah(r.value, lang)}${r.receivedBy ? `<br><span class="muted small">${T('report.cashTeacher')}</span>` : ''}</td>
+            <td class="muted small">${h(r.note || '')}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `<p class="muted">${T('admin.none')}</p>`}`;
+  return adminLayout(ctx, 'report', { title: T('report.title'), content, counts });
+}
+
+function adminSchedule(ctx, { upcoming, teachers, counts, unmarked = [], students = [], today = '' }) {
   const { lang } = ctx;
   const T = (key) => t(lang, key);
   const content = `
     <p class="admin-hint">${T('admin.schedule.hint')}</p>
+    <details class="panel log-panel" id="add"${['admin.lessonError', 'admin.lessonTaken'].includes(ctx.msg) ? ' open' : ''}>
+      <summary><b>➕ ${T('log.addTitle')}</b></summary>
+      <p class="admin-hint">${T('log.addHint')}</p>
+      <form method="post" action="/admin/lessons" class="log-form">
+        ${studentPicker(students, lang)}
+        <label class="field"><span>${T('admin.col.teacher')}</span><select name="teacher_id" required>${teachers.map((tch) => `<option value="${tch.id}">${h(tch.name)}</option>`).join('')}</select></label>
+        <div class="log-new">
+          <label class="field"><span>${T('report.date')}</span><input type="date" name="date" value="${h(today)}" required></label>
+          <label class="field"><span>${T('log.time')}</span><input type="time" name="time" step="1800" value="10:00" required></label>
+        </div>
+        <div class="log-new">
+          <label class="field"><span>${T('report.kind')}</span><select name="format">${fmtOptions(lang)}</select></label>
+          <label class="field"><span>${T('log.kindLabel')}</span><select name="kind"><option value="lesson">${T('log.kindLesson')}</option><option value="trial">${T('report.trial')}</option></select></label>
+        </div>
+        <fieldset class="field log-pay"><span>${T('log.payment')}</span>
+          <label><input type="radio" name="payment" value="balance" checked> ${T('log.payBalance')}</label>
+          <label><input type="radio" name="payment" value="direct"> ${T('log.payDirect')} <input type="number" name="paid" min="0" step="1" placeholder="₴"></label>
+        </fieldset>
+        <label class="field"><span>${T('report.note')}</span><input name="note" maxlength="200"></label>
+        <button class="btn btn-dark">${T('log.addBtn')}</button>
+      </form>
+    </details>
+    ${unmarkedBlock(unmarked, lang, { showTeacher: true, cashLabel: T('log.cashAdmin') })}
     ${trialsBlock(upcoming, lang, { showTeacher: true })}
     <h2 class="dash-title">${T('teacher.upcoming')}</h2>
     ${upcoming.some((b) => b.kind !== 'trial') ? bookingsTable(upcoming.filter((b) => b.kind !== 'trial'), lang, { showTeacher: true }) : `<p class="muted">${T('admin.none')}</p>`}
@@ -2030,7 +2198,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts }) {
 }
 
 module.exports = {
-  adminSubscriptions,
+  adminSubscriptions, adminReport,
   orderName, formatParty, formatBadge,
   home, thanks, authPage, teacherReviews, advent, adventLive, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
   adminOverview, adminRequests, adminOrders, adminStudents, adminTeachers, adminReviews, adminSettings,

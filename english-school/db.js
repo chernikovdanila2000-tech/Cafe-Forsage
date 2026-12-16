@@ -166,6 +166,20 @@ addColumn('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
 // Абонемент діє місяць від дня оплати: valid_until — останній день (за Києвом), reminded = 1 — нагадування вже надіслано.
 addColumn('orders', 'valid_until', 'TEXT');
 addColumn('orders', 'reminded', 'INTEGER NOT NULL DEFAULT 0');
+// Облік проведених занять: хто провів, за яким записом, якого дня, пробний чи звичайне; order_id — з якої оплати списано.
+addColumn('attendance', 'teacher_id', 'INTEGER');
+addColumn('attendance', 'booking_id', 'INTEGER');
+addColumn('attendance', 'lesson_date', 'TEXT');
+addColumn('attendance', 'kind', "TEXT NOT NULL DEFAULT 'lesson'");
+addColumn('attendance', 'order_id', 'INTEGER');
+addColumn('attendance', 'note', 'TEXT');
+// Оплата напряму (готівкою чи на картку), внесена вручну; received_by — викладач, який отримав гроші сам.
+addColumn('orders', 'manual', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('orders', 'received_by', 'INTEGER');
+addColumn('orders', 'note', 'TEXT');
+// Ставка викладача за проведене заняття і за пробний урок (₴).
+addColumn('users', 'rate', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'trial_rate', 'INTEGER NOT NULL DEFAULT 0');
 db.exec(`
   CREATE TABLE IF NOT EXISTS phone_codes (
     user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -232,12 +246,32 @@ const users = {
       SELECT u.*,
         (SELECT COALESCE(SUM(amount), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS paid_total,
         (SELECT COALESCE(SUM(lessons), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS lessons_bought,
-        (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id) AS lessons_held
+        (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id AND a.kind = 'lesson') AS lessons_held
       FROM users u ORDER BY u.created_at DESC
     `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
   },
   teachers() {
-    return db.prepare('SELECT id, name, email FROM users WHERE is_teacher = 1 ORDER BY name').all();
+    return db.prepare('SELECT id, name, email, rate, trial_rate FROM users WHERE is_teacher = 1 ORDER BY name').all();
+  },
+  // Учні (не викладачі й не адміністратори) — для ручного додавання заняття.
+  students() {
+    return db.prepare('SELECT id, name, email, phone, teacher_id FROM users WHERE is_teacher = 0 AND is_admin = 0 ORDER BY name').all();
+  },
+  setRates(id, rate, trialRate) {
+    db.prepare('UPDATE users SET rate = ?, trial_rate = ? WHERE id = ? AND is_teacher = 1').run(rate, trialRate, id);
+  },
+  // Учень, який записався напряму (не через сайт): шукаємо за телефоном, інакше створюємо акаунт без входу
+  // (технічна пошта, випадковий пароль — за потреби адміністратор видасть пароль кнопкою «Новий пароль»).
+  quickStudent({ name, phone, teacherId = null }) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    const found = digits.length >= 9 && db.prepare('SELECT id, phone FROM users WHERE is_teacher = 0 AND is_admin = 0').all()
+      .find((u) => String(u.phone || '').replace(/\D/g, '').endsWith(digits.slice(-9)));
+    const id = found ? found.id : this.create({
+      name, phone, email: `direct-${crypto.randomBytes(5).toString('hex')}@inkwell.local`, password: crypto.randomBytes(12).toString('base64url'),
+      source: 'напряму', phoneVerified: true,
+    });
+    if (teacherId && !(this.byId(id) || {}).teacher_id) this.assignTeacher(id, teacherId);
+    return id;
   },
   setTeacherRole(id, isTeacher) {
     db.prepare('UPDATE users SET is_teacher = ? WHERE id = ?').run(isTeacher ? 1 : 0, id);
@@ -386,6 +420,14 @@ const orders = {
     if (done && isPackage(this.byId(id))) db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(validUntilFrom(kyivDate()), id);
     return done;
   },
+  // Оплата напряму (готівкою / на картку), яку вносять вручну: одразу «оплачено».
+  // receivedBy — викладач, якщо гроші отримав він сам (тоді у звіті їх віднімаємо від його виплати).
+  createManual({ userId, format = 'individual', lessons = 1, amount, receivedBy = null, note = null }) {
+    const product = format === 'individual' ? 'single' : `${format}_single`;
+    const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, received_by, note)
+      VALUES (?, ?, ?, ?, 'Оплачено напряму', ?, 'paid', datetime('now'), 1, ?, ?)`).run(userId, product, lessons, amount, format, receivedBy, note);
+    return Number(r.lastInsertRowid);
+  },
   // Адміністратор змінює останній день абонемента (продовжити чи «заморозити»); нагадування надішлемо знову.
   setValidUntil(id, date) {
     db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(date, id);
@@ -428,6 +470,10 @@ const lessons = {
   // Проведене заняття списуємо з оплати, яка того дня діяла й закінчується найраніше (разові заняття — безстрокові).
   // Заняття абонемента, що вже закінчився, згоряють: expired = true, left рахується лише для чинних.
   credits(userId, today = kyivDate()) {
+    return this.allocate(userId, today).paid;
+  },
+  // paid — оплати учня з рахунком використаних занять; rows — проведені заняття з оплатою, з якої їх списано (order = null — не оплачено).
+  allocate(userId, today = kyivDate()) {
     const paid = db.prepare("SELECT * FROM orders WHERE user_id = ? AND status = 'paid' ORDER BY COALESCE(paid_at, created_at), id").all(userId)
       .map((o) => {
         const pkg = isPackage(o);
@@ -435,12 +481,19 @@ const lessons = {
         const until = pkg ? o.valid_until || validUntilFrom(start) : null;
         return { order: o, id: o.id, format: o.format || 'individual', isPackage: pkg, start, until, bought: o.lessons, used: 0 };
       });
+    const byId = new Map(paid.map((c) => [c.id, c]));
     const order = (a, b) => (a.until || '9999').localeCompare(b.until || '9999') || a.id - b.id;
-    for (const a of db.prepare('SELECT format, held_at FROM attendance WHERE user_id = ? ORDER BY held_at, id').all(userId)) {
-      const day = kyivDate(a.held_at);
-      const open = paid.filter((c) => c.format === (a.format || 'individual') && c.used < c.bought).sort(order);
-      const pick = open.find((c) => c.start <= day && (!c.until || day <= c.until)) || open[0];
-      if (pick) pick.used += 1;
+    const rows = db.prepare('SELECT * FROM attendance WHERE user_id = ? ORDER BY COALESCE(lesson_date, held_at), id').all(userId)
+      .map((a) => ({ ...a, day: a.lesson_date || kyivDate(a.held_at), format: a.format || 'individual', credit: null }));
+    // Спершу — заняття, прив'язані до конкретної оплати (оплачено напряму), потім решта.
+    for (const a of rows.filter((x) => x.kind === 'lesson' && x.order_id && byId.has(x.order_id))) {
+      const c = byId.get(a.order_id);
+      if (c.used < c.bought) { c.used += 1; a.credit = c; }
+    }
+    for (const a of rows.filter((x) => x.kind === 'lesson' && !x.credit)) {
+      const open = paid.filter((c) => c.format === a.format && c.used < c.bought).sort(order);
+      const pick = open.find((c) => c.start <= a.day && (!c.until || a.day <= c.until)) || open[0];
+      if (pick) { pick.used += 1; a.credit = pick; }
     }
     for (const c of paid) {
       c.expired = Boolean(c.until && c.until < today);
@@ -448,7 +501,30 @@ const lessons = {
       c.left = c.expired ? 0 : c.rest;
       c.burned = c.expired ? c.rest : 0;
     }
-    return paid;
+    return { paid, rows };
+  },
+  // Записати проведене заняття (пробні не списуються з оплачених).
+  record({ studentId, teacherId = null, date, format = 'individual', kind = 'lesson', bookingId = null, orderId = null, note = null }) {
+    db.prepare('INSERT INTO attendance (user_id, format, teacher_id, booking_id, lesson_date, kind, order_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(studentId, format, teacherId, bookingId, date || kyivDate(), kind, orderId, note);
+  },
+  // Звіт за місяць ('YYYY-MM'): кожне проведене заняття з викладачем, учнем і вартістю (частка оплати, з якої його списано).
+  report(month) {
+    const users = db.prepare(`SELECT DISTINCT u.id, u.name, u.teacher_id FROM attendance a JOIN users u ON u.id = a.user_id
+      WHERE substr(COALESCE(a.lesson_date, a.held_at), 1, 7) <= ?`).all(month);
+    const out = [];
+    for (const u of users) {
+      for (const a of this.allocate(u.id).rows.filter((x) => x.day.slice(0, 7) === month)) {
+        const o = a.credit && a.credit.order;
+        out.push({
+          id: a.id, date: a.day, kind: a.kind, format: a.format, note: a.note, bookingId: a.booking_id,
+          studentId: u.id, studentName: u.name, teacherId: a.teacher_id || u.teacher_id || null,
+          orderId: o ? o.id : null, value: o ? Math.round((o.amount / o.lessons) * 100) / 100 : 0,
+          receivedBy: o ? o.received_by : null, unpaid: a.kind === 'lesson' && !o,
+        });
+      }
+    }
+    return out.sort((x, y) => x.date.localeCompare(y.date) || x.id - y.id);
   },
   // Скільки занять оплачено, проведено й лишилося (згорілі заняття абонементів не рахуються).
   // byFormat — те саме окремо для індивідуальних, парних і групових занять.
@@ -461,7 +537,7 @@ const lessons = {
       const b = (byFormat[c.format] ||= { bought: 0, held: 0, left: 0 });
       b.bought += c.bought; b.left += c.left;
     }
-    for (const r of db.prepare('SELECT format, COUNT(*) AS n FROM attendance WHERE user_id = ? GROUP BY format').all(userId)) {
+    for (const r of db.prepare("SELECT format, COUNT(*) AS n FROM attendance WHERE user_id = ? AND kind = 'lesson' GROUP BY format").all(userId)) {
       (byFormat[r.format] ||= { bought: 0, held: 0, left: 0 }).held = r.n;
     }
     let bought = 0; let held = 0; let left = 0;
@@ -472,11 +548,12 @@ const lessons = {
     return { bought, held, left, byFormat, packages, active, until, credits };
   },
   // Списує проведене заняття. Формат — вказаний, або формат останнього запису учня, або будь-який, де лишилися заняття.
-  markHeld(userId, format = null) {
+  markHeld(userId, format = null, teacherId = null) {
     const { byFormat } = this.balance(userId);
+    const who = teacherId || (db.prepare('SELECT teacher_id FROM users WHERE id = ?').get(userId) || {}).teacher_id || null;
     const last = db.prepare("SELECT format FROM bookings WHERE student_id = ? AND status = 'booked' AND kind = 'lesson' AND date <= date('now', '+1 day') ORDER BY date DESC, time DESC LIMIT 1").get(userId);
     const pick = [format, last && last.format, ...FORMATS].find((f) => f && byFormat[f] && byFormat[f].left > 0);
-    if (pick) db.prepare('INSERT INTO attendance (user_id, format) VALUES (?, ?)').run(userId, pick);
+    if (pick) this.record({ studentId: userId, teacherId: who, format: pick });
   },
   undoLast(userId) {
     db.prepare('DELETE FROM attendance WHERE id = (SELECT MAX(id) FROM attendance WHERE user_id = ?)').run(userId);
@@ -594,6 +671,17 @@ const bookings = {
   },
   cancel(id) {
     return db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ? AND status = 'booked'").run(id).changes > 0;
+  },
+  // Заняття відбулося (held) чи ні (missed) — позначає викладач або адміністратор після уроку.
+  setStatus(id, status) {
+    return db.prepare("UPDATE bookings SET status = ? WHERE id = ? AND status = 'booked'").run(status, id).changes > 0;
+  },
+  // Минулі записи за останні 30 днів, які ще ніхто не позначив (проведено / не відбулося).
+  unmarked({ now, teacherId = null }) {
+    const where = ["b.status = 'booked'", "(b.date || ' ' || b.time) < :now", "b.date >= :since"];
+    const params = { now, since: addDays(now.slice(0, 10), -30) };
+    if (teacherId) { where.push('b.teacher_id = :teacherId'); params.teacherId = teacherId; }
+    return db.prepare(`SELECT ${BOOKING_FIELDS} ${BOOKING_JOIN} WHERE ${where.join(' AND ')} ORDER BY b.date, b.time`).all(params);
   },
   // Майбутні записи (from — «YYYY-MM-DD HH:MM» за Києвом).
   upcoming({ from, teacherId, studentId } = {}) {

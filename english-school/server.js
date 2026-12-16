@@ -756,8 +756,13 @@ function requireTeacher(req, res, next) {
 }
 
 app.get('/teacher', requireUser, requireTeacher, (req, res) => {
+  const month = monthParam(req.query.month);
   res.send(views.teacherHome(ctx(req), {
     students: db.users.studentsOf(req.user.id),
+    unmarked: db.bookings.unmarked({ now: slots.now(), teacherId: req.user.id }),
+    today: db.kyivDate(),
+    month,
+    mine: teacherReport(month).find((r) => r.teacher && r.teacher.id === req.user.id) || emptyTeacherRow(db.users.byId(req.user.id)),
     upcoming: withPayState(db.bookings.upcoming({ from: slots.now(), teacherId: req.user.id })),
     availability: db.schedule.get(req.user.id),
     hours: slots.HOURS,
@@ -778,9 +783,90 @@ app.post('/teacher/schedule', requireUser, requireTeacher, (req, res) => {
 
 app.post('/teacher/students/:id/held', requireUser, requireTeacher, (req, res) => {
   const student = db.users.byId(Number(req.params.id));
-  if (student && student.teacher_id === req.user.id) db.lessons.markHeld(student.id);
+  if (student && student.teacher_id === req.user.id) db.lessons.markHeld(student.id, null, req.user.id);
   res.redirect('/teacher?msg=teacher.held');
 });
+
+// ---------- Облік проведених занять ----------
+
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+const money = (v) => Math.max(Math.round(Number(String(v || '').replace(',', '.')) || 0), 0);
+const monthParam = (v) => (/^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : db.kyivDate().slice(0, 7));
+
+// Проведене заняття: якщо учень заплатив напряму — спершу оплата (на 1 заняття), і заняття списується саме з неї.
+function logLesson({ studentId, teacherId, date, format = 'individual', kind = 'lesson', bookingId = null, paid = 0, receivedBy = null, note = null }) {
+  const orderId = kind === 'lesson' && paid > 0 ? db.orders.createManual({ userId: studentId, format, amount: paid, receivedBy, note }) : null;
+  db.lessons.record({ studentId, teacherId, date, format, kind, bookingId, orderId, note });
+}
+
+// Запис у минулому: викладач (свій) або адміністратор позначає, чи відбулося заняття.
+app.post('/bookings/:id/:result(held|missed)', requireUser, (req, res) => {
+  const user = req.user;
+  const b = db.bookings.byId(Number(req.params.id));
+  const back = user.is_admin ? '/admin/schedule#unmarked' : '/teacher#unmarked';
+  if (!b || b.status !== 'booked' || !(user.is_admin || (user.is_teacher && b.teacher_id === user.id))) return res.redirect(back);
+  if (`${b.date} ${b.time}` >= slots.now()) return res.redirect(back);
+  if (!db.bookings.setStatus(b.id, req.params.result)) return res.redirect(back);
+  if (req.params.result === 'held') {
+    logLesson({ studentId: b.student_id, teacherId: b.teacher_id, date: b.date, format: b.format || 'individual', kind: b.kind, bookingId: b.id,
+      paid: money(req.body.paid), receivedBy: user.is_admin ? null : user.id, note: field(req.body.note, 200) || null });
+  }
+  res.redirect(`${back.split('#')[0]}?msg=${user.is_admin ? 'admin' : 'teacher'}.marked#unmarked`);
+});
+
+// Учень із форми: вибраний зі списку або новий (ім'я + телефон) — для тих, хто записався напряму.
+function studentFromForm(body, teacherId) {
+  const id = Number(body.student_id);
+  if (id) {
+    const u = db.users.byId(id);
+    return u && !u.is_teacher && !u.is_admin ? u.id : null;
+  }
+  const name = field(body.new_name, 80);
+  const phone = field(body.new_phone, 30);
+  if (!name || phone.replace(/\D/g, '').length < 9) return null;
+  return db.users.quickStudent({ name, phone, teacherId });
+}
+
+// Викладач записує проведене заняття, якого немає в розкладі сайту (домовилися напряму).
+app.post('/teacher/lessons', requireUser, requireTeacher, (req, res) => {
+  const studentId = studentFromForm(req.body, req.user.id);
+  const date = isDate(req.body.date) && req.body.date <= db.kyivDate() ? req.body.date : null;
+  const format = config.FORMATS.includes(req.body.format) ? req.body.format : 'individual';
+  if (!studentId || !date) return res.redirect('/teacher?msg=teacher.lessonError#log');
+  const student = db.users.byId(studentId);
+  if (student.teacher_id && student.teacher_id !== req.user.id && !req.body.new_name) return res.redirect('/teacher?msg=teacher.lessonError#log');
+  logLesson({ studentId, teacherId: req.user.id, date, format, kind: req.body.kind === 'trial' ? 'trial' : 'lesson',
+    paid: money(req.body.paid), receivedBy: req.user.id, note: field(req.body.note, 200) || null });
+  notify.send([`📝 <b>Викладач записав заняття</b>`, `${notify.esc(req.user.name)} → ${notify.esc(student.name)} · ${date.split('-').reverse().join('.')}`,
+    money(req.body.paid) ? `Учень заплатив викладачу напряму: ${money(req.body.paid)} ₴` : null, field(req.body.note, 200) ? `Примітка: ${notify.esc(field(req.body.note, 200))}` : null]);
+  res.redirect('/teacher?msg=teacher.lessonSaved#log');
+});
+
+// ---------- Звіт по викладачах ----------
+
+const emptyTeacherRow = (teacher) => ({ teacher, lessons: 0, trials: 0, unpaid: 0, revenue: 0, pay: 0, received: 0, toTeacher: 0, school: 0, byFormat: {} });
+function teacherReport(month) {
+  const rows = db.lessons.report(month);
+  const teachers = db.users.teachers();
+  const result = new Map(teachers.map((tch) => [tch.id, emptyTeacherRow(tch)]));
+  for (const r of rows) {
+    const key = r.teacherId && result.has(r.teacherId) ? r.teacherId : 0;
+    if (!result.has(key)) result.set(key, emptyTeacherRow(null));
+    const x = result.get(key);
+    if (r.kind === 'trial') x.trials += 1; else { x.lessons += 1; x.byFormat[r.format] = (x.byFormat[r.format] || 0) + 1; }
+    if (r.unpaid) x.unpaid += 1;
+    x.revenue += r.value;
+    if (x.teacher && r.receivedBy === x.teacher.id) x.received += r.value;
+  }
+  for (const x of result.values()) {
+    x.pay = x.teacher ? x.lessons * (x.teacher.rate || 0) + x.trials * (x.teacher.trial_rate || 0) : 0;
+    x.revenue = Math.round(x.revenue);
+    x.received = Math.round(x.received);
+    x.toTeacher = x.pay - x.received;
+    x.school = x.revenue - x.pay;
+  }
+  return [...result.values()];
+}
 
 app.get('/account', requireUser, (req, res) => res.send(views.account(ctx(req), {})));
 
@@ -1144,10 +1230,51 @@ admin.get('/students', (req, res) => renderStudents(req, res));
 
 admin.get('/schedule', (req, res) => {
   res.send(views.adminSchedule(ctx(req), {
+    unmarked: db.bookings.unmarked({ now: slots.now() }),
+    students: db.users.students(),
+    today: db.kyivDate(),
     upcoming: withPayState(db.bookings.upcoming({ from: slots.now() })),
     teachers: db.users.teachers().map((x) => ({ ...x, availability: db.schedule.get(x.id) })),
     counts: adminCounts(),
   }));
+});
+
+// Ручне заняття: учень записався напряму (телефоном, у месенджері).
+// Майбутній час — звичайний запис у розкладі; минулий — одразу проведене заняття.
+admin.post('/lessons', (req, res) => {
+  const teacherId = Number(req.body.teacher_id);
+  const teacher = db.users.byId(teacherId);
+  const studentId = studentFromForm(req.body, teacher && teacher.is_teacher ? teacherId : null);
+  const date = String(req.body.date || '');
+  const time = String(req.body.time || '');
+  const format = config.FORMATS.includes(req.body.format) ? req.body.format : 'individual';
+  const kind = req.body.kind === 'trial' ? 'trial' : 'lesson';
+  const paid = req.body.payment === 'direct' ? money(req.body.paid) : 0;
+  const note = field(req.body.note, 200) || null;
+  if (!teacher || !teacher.is_teacher || !studentId || !isDate(date) || !slots.isStart(time)) return res.redirect('/admin/schedule?msg=admin.lessonError#add');
+  if (`${date} ${time}` < slots.now()) {
+    logLesson({ studentId, teacherId, date, format, kind, paid, note });
+    return res.redirect('/admin/schedule?msg=admin.lessonHeld#add');
+  }
+  const orderId = paid > 0 && kind === 'lesson' ? db.orders.createManual({ userId: studentId, format, amount: paid, note }) : null;
+  const id = db.bookings.create({ teacherId, studentId, date, time, kind, format, contact: 'Записано адміністратором', party: db.orders.lastParty(studentId, format) });
+  if (!id) {
+    if (orderId) db.db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?").run(orderId);
+    return res.redirect('/admin/schedule?msg=admin.lessonTaken#add');
+  }
+  if (!db.users.byId(studentId).teacher_id) db.users.assignTeacher(studentId, teacherId);
+  syncHoldOrders(studentId);
+  res.redirect('/admin/schedule?msg=admin.lessonAdded#add');
+});
+
+admin.get('/report', (req, res) => {
+  const month = monthParam(req.query.month);
+  res.send(views.adminReport(ctx(req), { month, rows: teacherReport(month), lessons: db.lessons.report(month), teachers: db.users.teachers(), counts: adminCounts() }));
+});
+
+admin.post('/teachers/:id/rates', (req, res) => {
+  db.users.setRates(Number(req.params.id), money(req.body.rate), money(req.body.trial_rate));
+  res.redirect(`/admin/report?month=${monthParam(req.body.month)}&msg=admin.ratesSaved`);
 });
 
 admin.post('/users/:id/held', (req, res) => {
