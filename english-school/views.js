@@ -33,7 +33,7 @@ const MESSAGE_TYPES = {
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
   'admin.subSaved': 'success', booking_after_sub: 'error',
   'admin.marked': 'success', 'teacher.marked': 'success', 'admin.lessonAdded': 'success', 'admin.lessonHeld': 'success', 'admin.lessonTaken': 'error',
-  'admin.lessonError': 'error', 'teacher.lessonSaved': 'success', 'teacher.lessonError': 'error',
+  'admin.lessonError': 'error', 'teacher.lessonSaved': 'success', 'teacher.lessonBooked': 'success', 'teacher.lessonTaken': 'error', 'teacher.lessonError': 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
   'admin.teacherAssigned': 'success', 'admin.roleSaved': 'success', 'teacher.held': 'success',
 };
@@ -1977,19 +1977,20 @@ function teacherHome(ctx, { students, upcoming = [], availability = {}, hours = 
     </div>
 
     ${unmarkedBlock(unmarked, lang, { showTeacher: false, cashLabel: T('log.cashTeacher') })}
-    <details class="panel log-panel" id="log"${['teacher.lessonError'].includes(ctx.msg) ? ' open' : ''}>
+    <details class="panel log-panel" id="log"${['teacher.lessonError', 'teacher.lessonTaken'].includes(ctx.msg) ? ' open' : ''}>
       <summary><b>📝 ${T('log.teacherTitle')}</b></summary>
       <p class="admin-hint">${T('log.teacherHint')}</p>
       <form method="post" action="/teacher/lessons" class="log-form">
         ${studentPicker(students, lang)}
         <div class="log-new">
-          <label class="field"><span>${T('report.date')}</span><input type="date" name="date" value="${h(today)}" max="${h(today)}" required></label>
-          <label class="field"><span>${T('report.kind')}</span><select name="format">${fmtOptions(lang)}</select></label>
+          <label class="field"><span>${T('report.date')}</span><input type="date" name="date" value="${h(today)}" required></label>
+          <label class="field"><span>${T('log.time')}</span><input type="time" name="time" step="1800" value="10:00" required></label>
         </div>
         <div class="log-new">
+          <label class="field"><span>${T('report.kind')}</span><select name="format">${fmtOptions(lang)}</select></label>
           <label class="field"><span>${T('log.kindLabel')}</span><select name="kind"><option value="lesson">${T('log.kindLesson')}</option><option value="trial">${T('report.trial')}</option></select></label>
-          <label class="field"><span>${T('log.cashTeacher')}</span><input type="number" name="paid" min="0" step="1" placeholder="0"></label>
         </div>
+        <label class="field"><span>${T('log.cashTeacher')}</span><input type="number" name="paid" min="0" step="1" placeholder="0"></label>
         <label class="field"><span>${T('report.note')}</span><input name="note" maxlength="200"></label>
         <button class="btn btn-dark">${T('log.saveBtn')}</button>
       </form>

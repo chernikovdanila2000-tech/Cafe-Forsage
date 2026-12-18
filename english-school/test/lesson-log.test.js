@@ -84,12 +84,10 @@ test('минуле заняття з розкладу: викладач позн
 
 test('викладач записує заняття, якого не було в розкладі', async () => {
   const today = kyivToday();
-  const r = await post(teacher, '/teacher/lessons', { student_id: '', new_name: 'Марко', new_phone: '+380931234567', date: today, format: 'individual', kind: 'lesson', paid: '600', note: 'домовились у вайбері' });
+  const r = await post(teacher, '/teacher/lessons', { student_id: '', new_name: 'Марко', new_phone: '+380931234567', date: addDays(today, -1), time: '10:00', format: 'individual', kind: 'lesson', paid: '600', note: 'домовились у вайбері' });
   assert.match(r.location, /teacher\.lessonSaved/);
-  const future = await post(teacher, '/teacher/lessons', { student_id: '', new_name: 'Марко', new_phone: '+380931234567', date: addDays(today, 5), format: 'individual' });
-  assert.match(future.location, /teacher\.lessonError/, 'майбутню дату записати як проведену не можна');
   await new Promise((res) => setTimeout(res, 150));
-  assert.ok(site.telegram.messages.some((m) => m.includes('Викладач записав заняття') && m.includes('600')));
+  assert.ok(site.telegram.messages.some((m) => m.includes('Викладач записав проведене заняття') && m.includes('600')));
 
   const rows = held('Марко');
   assert.equal(rows.length, 1);
@@ -100,6 +98,28 @@ test('викладач записує заняття, якого не було �
   assert.doesNotMatch(page, /Мій звіт/, 'звіту в кабінеті викладача немає');
   assert.equal((await admin.request('/admin/report')).status, 404, 'звіту в адмінці немає');
   assert.doesNotMatch((await admin.request('/admin')).text, /href="\/admin\/report"/);
+});
+
+test('викладач записує нового учня на майбутню дату — заняття з’являється в розкладі', async () => {
+  const date = addDays(kyivToday(), 1);
+  const body = { student_id: '', new_name: 'В’ячеслав', new_phone: '+380930912345', date, time: '10:00', format: 'individual', kind: 'lesson', paid: '350', note: 'номер батька — Олексій' };
+  const r = await post(teacher, '/teacher/lessons', body);
+  assert.match(r.location, /teacher\.lessonBooked/);
+  const d = new DatabaseSync(path.join(site.dir, 'school.db'));
+  const b = d.prepare("SELECT b.* FROM bookings b JOIN users u ON u.id = b.student_id WHERE u.name = 'В’ячеслав'").all();
+  const o = d.prepare("SELECT o.* FROM orders o JOIN users u ON u.id = o.user_id WHERE u.name = 'В’ячеслав'").all();
+  d.close();
+  assert.equal(b.length, 1);
+  assert.equal(b[0].date, date);
+  assert.equal(b[0].time, '10:00');
+  assert.equal(b[0].teacher_id, ids.teacher);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].amount, 350);
+  assert.equal(o[0].received_by, ids.teacher);
+  assert.match(plain((await teacher.request('/teacher')).text), /В’ячеслав/);
+  // Той самий час удруге — зайнято.
+  const again = await post(teacher, '/teacher/lessons', { ...body, new_name: 'Інший', new_phone: '+380930000111' });
+  assert.match(again.location, /teacher\.lessonTaken/);
 });
 
 test('адмін записує вже проведене заняття (минула дата) — воно одразу записане як проведене', async () => {
