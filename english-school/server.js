@@ -28,6 +28,7 @@ const sms = require('./sms');
 const tgbot = require('./tgbot');
 const pages = require('./pages');
 const track = require('./track');
+const adminPages = require('./admin-pages');
 const { t, LANGS, DEFAULT_LANG } = require('./i18n');
 
 db.ensureAdmin();
@@ -260,14 +261,14 @@ const deps = { db, config, slots, notify, views, pages, ctx, field, rateLimit, n
 require('./routes/trial')(app, deps);
 
 // Картки викладачів на головній: до кожної — акаунт (якщо є) і чи заповнено графік, щоб показати кнопку «Вільний час».
-function teacherCards() {
+function teacherCards(all = false) {
   const accounts = db.teachers.forChoice();
   const norm = (x) => String(x || '').trim().toLowerCase();
   const reviewCounts = db.reviews.counts();
-  return db.teachers.all().map((card) => {
+  return db.teachers.all().filter((card) => all || !card.hidden).map((card) => {
     const account = accounts.find((a) => a.id === card.user_id) || (!card.user_id && accounts.find((a) => norm(a.name) === norm(card.name)));
     const hasSchedule = account ? Object.keys(db.schedule.get(account.id)).length > 0 : false;
-    return { ...card, accountId: hasSchedule ? account.id : null, reviewCount: reviewCounts.get(card.id) || 0 };
+    return { ...card, account: account || null, hasSchedule, accountId: hasSchedule ? account.id : null, reviewCount: reviewCounts.get(card.id) || 0 };
   });
 }
 
@@ -276,6 +277,27 @@ app.get('/', (req, res) => {
 });
 
 app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
+
+// Список викладачів із фільтрами за предметом і віком учнів.
+app.get('/teachers', (req, res) => {
+  const subjects = db.subjects.visible();
+  const subject = subjects.some((x) => x.slug === req.query.subject) ? req.query.subject : (subjects.length > 1 ? '' : 'english');
+  const age = pages.AGES.includes(req.query.age) ? req.query.age : '';
+  const list = teacherCards()
+    .filter((c) => !subject || (c.account ? db.subjects.teaches(c.account.id, subject) : subject === 'english'))
+    .filter((c) => !age || pages.agesOf(c).includes(age));
+  res.send(pages.teachersPage(ctx(req), { teachers: list, age, subject, subjects }));
+});
+
+// Профіль викладача. Прихований — лише для адміністратора (попередній перегляд).
+app.get('/teachers/:id(\\d+)', (req, res) => {
+  const card = teacherCards(true).find((c) => c.id === Number(req.params.id));
+  if (!card || (card.hidden && !req.user?.is_admin)) return notFound(req, res);
+  const subjects = card.account ? db.subjects.ofTeacher(card.account.id).map((x) => db.subjects.get(x)).filter((x) => x && x.active) : [];
+  res.send(pages.teacherProfile(ctx(req), {
+    card, reviews: db.reviews.ofTeacher(card.id), slots: card.accountId ? slots.free(card.accountId, 30) : [], subjects,
+  }));
+});
 
 // Відгуки про конкретного викладача.
 app.get('/teachers/:id/reviews', (req, res) => {
@@ -1294,17 +1316,13 @@ const upload = multer({
     destination: db.UPLOADS_DIR,
     filename: (req, file, cb) => cb(null, `${crypto.randomBytes(12).toString('hex')}${PHOTO_TYPES[file.mimetype]}`),
   }),
-  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 10 },
+  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 60 },
   fileFilter: (req, file, cb) => cb(null, Boolean(PHOTO_TYPES[file.mimetype])),
 }).single('photo');
 
 function withPhoto(req, res, next) {
   upload(req, res, (err) => {
-    if (err) {
-      return res.status(400).send(views.adminTeachers(ctx(req), {
-        teachers: db.teachers.all(), accounts: db.users.teachers(), counts: adminCounts(), error: `${t(req.lang, 'admin.teachers.photo')}: ${t(req.lang, 'admin.teachers.photoHint')}.`,
-      }));
-    }
+    if (err) return res.redirect('/admin/teachers?msg=admin.photoError');
     next();
   });
 }
@@ -1319,44 +1337,98 @@ const teacherAccount = (value) => {
   return user && user.is_teacher ? user.id : null;
 };
 
+const list = (v) => [].concat(v || []).map(String);
 const teacherInput = (req, current = {}) => ({
   name: field(req.body.name, 80),
   role: field(req.body.role, 120),
-  about: field(req.body.about, 400),
+  about: field(req.body.about, 600),
   photo: req.file ? `/uploads/${req.file.filename}` : current.photo,
   userId: teacherAccount(req.body.user_id),
+  profile: {
+    english_level: field(req.body.english_level, 40), level_proof: field(req.body.level_proof, 200), experience: field(req.body.experience, 200),
+    education: field(req.body.education, 300), certificates: field(req.body.certificates, 600), specialization: field(req.body.specialization, 300),
+    ages: list(req.body.ages).filter((a) => pages.AGES.includes(a)).join(','), method: field(req.body.method, 1500),
+    video_url: /^https:\/\/\S+$/i.test(field(req.body.video_url, 300)) ? field(req.body.video_url, 300) : '',
+  },
+});
+
+const teacherEditData = (card) => ({
+  card, accounts: db.users.teachers(), subjects: db.subjects.all(),
+  teacherSubjects: card && card.user_id ? db.subjects.ofTeacher(card.user_id) : ['english'],
+  links: card && card.id ? db.teachers.links(card.id) : {}, counts: adminCounts(),
 });
 
 admin.get('/teachers', (req, res) => {
-  res.send(views.adminTeachers(ctx(req), { teachers: db.teachers.all(), accounts: db.users.teachers(), counts: adminCounts() }));
+  const cards = teacherCards(true).map((c) => ({ ...c, links: db.teachers.links(c.id) }));
+  res.send(adminPages.adminTeachersList(ctx(req), { cards, counts: adminCounts() }));
+});
+admin.get('/teachers/new', (req, res) => res.send(adminPages.adminTeacherEdit(ctx(req), teacherEditData({}))));
+admin.get('/teachers/:id(\\d+)', (req, res) => {
+  const card = db.teachers.get(Number(req.params.id));
+  if (!card) return notFound(req, res);
+  res.send(adminPages.adminTeacherEdit(ctx(req), teacherEditData(card)));
 });
 
-admin.post('/teachers', withPhoto, (req, res) => {
-  const teacher = teacherInput(req);
-  if (teacher.name) db.teachers.create(teacher);
-  else removePhoto(teacher.photo);
-  res.redirect('/admin/teachers?msg=admin.saved');
-});
-
-admin.post('/teachers/:id/delete', (req, res) => {
-  const current = db.teachers.all().find((x) => x.id === Number(req.params.id));
+// Створення / збереження профілю. Можна одразу створити акаунт викладача (тимчасовий пароль показуємо один раз).
+function saveTeacher(req, res, current) {
+  const input = teacherInput(req, current || {});
+  const again = (error) => {
+    if (req.file) removePhoto(input.photo);
+    res.status(400).send(adminPages.adminTeacherEdit(ctx(req), { ...teacherEditData({ ...(current || {}), ...input.profile, name: input.name, role: input.role, about: input.about }), error }));
+  };
+  if (!input.name) return again('Вкажіть ім’я викладача.');
+  let notice = null;
+  const newEmail = field(req.body.new_email, 120).toLowerCase();
+  if (newEmail) {
+    if (!isEmail(newEmail)) return again('Перевірте email нового акаунта.');
+    if (db.users.byEmail(newEmail)) return again('Акаунт з таким email уже є — оберіть його у списку «Акаунт викладача».');
+    const password = crypto.randomBytes(6).toString('base64url');
+    input.userId = db.users.create({ name: input.name, email: newEmail, password, level: 'C1', source: 'адмін' });
+    db.users.setTeacherRole(input.userId, true);
+    notice = `Акаунт викладача створено: ${newEmail}, тимчасовий пароль: ${password} (передайте викладачу — він змінить пароль у кабінеті).`;
+  }
+  let id = current && current.id;
   if (current) {
-    removePhoto(current.photo);
-    db.teachers.remove(current.id);
+    if (req.file) removePhoto(current.photo);
+    db.teachers.update(id, input);
+  } else {
+    id = db.teachers.create(input);
   }
-  res.redirect('/admin/teachers?msg=admin.deleted');
+  db.teachers.updateProfile(id, input.profile);
+  db.teachers.setHidden(id, req.body.hidden === '1');
+  if (input.userId) {
+    const chosen = list(req.body.subjects).filter((x) => db.subjects.get(x));
+    db.subjects.setTeacherSubjects(input.userId, chosen.length ? chosen : ['english']);
+  }
+  if (notice) return res.send(adminPages.adminTeacherEdit(ctx(req), { ...teacherEditData(db.teachers.get(id)), notice }));
+  res.redirect(`/admin/teachers/${id}?msg=admin.saved`);
+}
+admin.post('/teachers/new', withPhoto, (req, res) => saveTeacher(req, res, null));
+admin.post('/teachers/:id(\\d+)', withPhoto, (req, res) => {
+  const current = db.teachers.get(Number(req.params.id));
+  if (!current) return notFound(req, res);
+  saveTeacher(req, res, current);
+});
+// Старий адрес форми «Додати викладача».
+admin.post('/teachers', withPhoto, (req, res) => saveTeacher(req, res, null));
+
+admin.post('/teachers/:id(\\d+)/:action(hide|show)', (req, res) => {
+  if (db.teachers.get(Number(req.params.id))) db.teachers.setHidden(Number(req.params.id), req.params.action === 'hide');
+  res.redirect('/admin/teachers?msg=admin.saved');
 });
 
-admin.post('/teachers/:id', withPhoto, (req, res) => {
-  const current = db.teachers.all().find((x) => x.id === Number(req.params.id));
-  const teacher = teacherInput(req, current || {});
-  if (!current || !teacher.name) {
-    if (req.file) removePhoto(teacher.photo);
-    return res.redirect('/admin/teachers');
+// Видаляємо лише профіль без учнів, записів і занять; інакше — тільки приховати (історія зберігається).
+admin.post('/teachers/:id(\\d+)/delete', (req, res) => {
+  const current = db.teachers.get(Number(req.params.id));
+  if (!current) return res.redirect('/admin/teachers');
+  const l = db.teachers.links(current.id);
+  if (l.students || l.bookings || l.lessons) {
+    db.teachers.setHidden(current.id, true);
+    return res.redirect('/admin/teachers?msg=admin.teacherHidden');
   }
-  if (req.file) removePhoto(current.photo);
-  db.teachers.update(current.id, teacher);
-  res.redirect('/admin/teachers?msg=admin.saved');
+  removePhoto(current.photo);
+  db.teachers.remove(current.id);
+  res.redirect('/admin/teachers?msg=admin.deleted');
 });
 
 admin.get('/reviews', (req, res) => {

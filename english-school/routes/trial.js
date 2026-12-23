@@ -57,7 +57,7 @@ module.exports = function registerTrial(app, d) {
     const subjects = db.subjects.visible();
     const subject = subjects.some((s) => s.slug === values.subject || s.slug === req.query.subject) ? (values.subject || req.query.subject) : 'english';
     const teachers = openTeachers(subject).filter((x) => x.days.length || String(x.id) === String(req.query.teacher || values.teacher));
-    const picked = { teacher: values.teacher || (teachers.some((x) => String(x.id) === String(req.query.teacher)) ? String(req.query.teacher) : null), slot: values.slot };
+    const picked = { teacher: values.teacher || (teachers.some((x) => String(x.id) === String(req.query.teacher)) ? String(req.query.teacher) : null), slot: values.slot || (typeof req.query.slot === 'string' ? req.query.slot : undefined) };
     res.status(status).send(pages.trialWizard(ctx(req), {
       teachers, any: anyDays(teachers), picked, values: { ...values, subject }, error, stamp: makeStamp(), subjects,
     }));

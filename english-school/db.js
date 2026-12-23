@@ -713,8 +713,8 @@ const teachers = {
   },
   create({ name, role, about, photo, userId }) {
     const next = db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS n FROM teachers').get().n;
-    db.prepare('INSERT INTO teachers (name, role, about, photo, position, user_id) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(name, role || null, about || null, photo || null, next, userId || null);
+    return Number(db.prepare('INSERT INTO teachers (name, role, about, photo, position, user_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(name, role || null, about || null, photo || null, next, userId || null).lastInsertRowid);
   },
   update(id, { name, role, about, photo, userId }) {
     db.prepare('UPDATE teachers SET name = ?, role = ?, about = ?, photo = ?, user_id = ? WHERE id = ?')
@@ -736,6 +736,34 @@ const teachers = {
   },
   get(id) {
     return db.prepare('SELECT * FROM teachers WHERE id = ?').get(id);
+  },
+  // Повний профіль (поля, які вносить адміністратор).
+  PROFILE: ['english_level', 'level_proof', 'experience', 'education', 'certificates', 'specialization', 'ages', 'method', 'video_url'],
+  updateProfile(id, f) {
+    const cols = this.PROFILE;
+    db.prepare(`UPDATE teachers SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`)
+      .run(...cols.map((c) => (f[c] ? String(f[c]) : null)), id);
+  },
+  setHidden(id, hidden) {
+    db.prepare('UPDATE teachers SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id);
+  },
+  // Що пов'язано з викладачем: учні, записи, проведені заняття. Якщо щось є — картку не видаляємо, лише приховуємо.
+  links(id) {
+    const card = this.get(id);
+    const userId = card && card.user_id;
+    if (!userId) return { students: 0, bookings: 0, lessons: 0, reviews: db.prepare('SELECT COUNT(*) AS n FROM reviews WHERE teacher_id = ?').get(id).n };
+    return {
+      students: db.prepare('SELECT COUNT(*) AS n FROM users WHERE teacher_id = ?').get(userId).n,
+      bookings: db.prepare('SELECT COUNT(*) AS n FROM bookings WHERE teacher_id = ?').get(userId).n,
+      lessons: db.prepare('SELECT COUNT(*) AS n FROM attendance WHERE teacher_id = ?').get(userId).n,
+      reviews: db.prepare('SELECT COUNT(*) AS n FROM reviews WHERE teacher_id = ?').get(id).n,
+    };
+  },
+  // Картка за акаунтом викладача (або за збігом імені, як у forChoice).
+  ofAccount(userId) {
+    const u = db.prepare('SELECT name FROM users WHERE id = ?').get(userId);
+    return db.prepare('SELECT * FROM teachers WHERE user_id = ? ORDER BY position LIMIT 1').get(userId)
+      || (u && db.prepare('SELECT * FROM teachers WHERE user_id IS NULL AND lower(trim(name)) = lower(trim(?)) ORDER BY position LIMIT 1').get(u.name)) || null;
   },
   remove(id) {
     db.prepare('UPDATE reviews SET teacher_id = NULL WHERE teacher_id = ?').run(id);

@@ -229,7 +229,7 @@ document.querySelectorAll('[data-quiz]').forEach((quiz) => {
 (() => {
   const bar = document.querySelector('[data-sticky-cta]');
   if (!bar || !('IntersectionObserver' in window)) return;
-  const targets = [document.getElementById('trial'), document.querySelector('.site-footer'), document.querySelector('.hero-actions')].filter(Boolean);
+  const targets = [document.getElementById('trial'), document.querySelector('.site-footer'), document.querySelector('.hero-actions'), document.querySelector('.profile-side .panel'), document.querySelector('.teachers-cta')].filter(Boolean);
   const seen = new Set();
   const io = new IntersectionObserver((entries) => {
     entries.forEach((en) => (en.isIntersecting ? seen.add(en.target) : seen.delete(en.target)));
@@ -238,3 +238,15 @@ document.querySelectorAll('[data-quiz]').forEach((quiz) => {
   targets.forEach((x) => io.observe(x));
   document.body.classList.add('has-sticky-cta');
 })();
+
+// Відео викладача вантажиться лише після натискання (швидша сторінка, без сторонніх cookie до перегляду).
+document.querySelectorAll('[data-video]').forEach((box) => {
+  box.addEventListener('click', () => {
+    if (box.querySelector('iframe')) return;
+    const frame = document.createElement('iframe');
+    frame.src = box.dataset.video;
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.title = box.querySelector('.video-play')?.getAttribute('aria-label') || 'Video';
+    box.append(frame);
+  });
+});

@@ -309,6 +309,133 @@ function stickyCta(lang) {
   return `<div class="sticky-cta" data-sticky-cta><a class="btn btn-dark btn-block" href="/trial">${L(lang, 'Безкоштовний пробний урок', 'Free trial lesson')} ${icon.arrow}</a></div>`;
 }
 
+// ---------- Викладачі ----------
+
+const AGES = ['kids', 'teens', 'adults', 'nmt'];
+const ageLabel = (a, lang) => ({
+  kids: L(lang, 'Діти 5–10', 'Kids 5–10'), teens: L(lang, 'Підлітки 11–16', 'Teens 11–16'),
+  adults: L(lang, 'Дорослі', 'Adults'), nmt: L(lang, 'Підготовка до НМТ', 'NMT prep'),
+}[a] || a);
+const agesOf = (card) => String(card.ages || '').split(',').filter((a) => AGES.includes(a));
+
+// Відео: YouTube / Vimeo вбудовуються після кліку (швидше й без cookie до згоди), інше — посиланням.
+function videoInfo(url) {
+  const u = String(url || '').trim();
+  let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/.exec(u);
+  if (m) return { kind: 'youtube', id: m[1], embed: `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&rel=0`, thumb: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` };
+  m = /vimeo\.com\/(?:video\/)?(\d{6,12})/.exec(u);
+  if (m) return { kind: 'vimeo', id: m[1], embed: `https://player.vimeo.com/video/${m[1]}?autoplay=1&dnt=1` };
+  return /^https:\/\/\S+$/i.test(u) ? { kind: 'link', url: u } : null;
+}
+function videoBlock(url, lang, name) {
+  const v = videoInfo(url);
+  if (!v) return '';
+  if (v.kind === 'link') return `<a class="btn btn-ghost btn-small" href="${h(v.url)}" target="_blank" rel="noopener">▶ ${L(lang, 'Відеознайомство', 'Intro video')}</a>`;
+  return `
+    <div class="video-facade" data-video="${h(v.embed)}"${v.thumb ? ` style="background-image:url('${h(v.thumb)}')"` : ''}>
+      <button type="button" class="video-play" aria-label="${h(L(lang, `Відтворити відео: ${name}`, `Play video: ${name}`))}">▶</button>
+      <span class="video-caption">${L(lang, 'Коротке відеознайомство', 'Short intro video')}</span>
+    </div>`;
+}
+
+// Картка у списку викладачів.
+function teacherCard(c, lang) {
+  const ages = agesOf(c);
+  return `
+  <article class="tcard">
+    <a class="tcard-photo" href="/teachers/${c.id}">${c.photo ? `<img src="${h(c.photo)}" alt="${h(c.name)}" loading="lazy" width="320" height="320">` : `<span>${h(c.name[0])}</span>`}</a>
+    <div class="tcard-body">
+      <h3><a href="/teachers/${c.id}">${h(c.name)}</a></h3>
+      ${c.english_level ? `<p class="tcard-level">${L(lang, 'Англійська', 'English')}: <b>${h(c.english_level)}</b>${c.level_proof ? ` <span class="verified" title="${h(c.level_proof)}">${icon.check} ${L(lang, 'підтверджено', 'verified')}</span>` : ''}</p>` : ''}
+      ${c.role ? `<p class="tcard-role">${h(c.role)}</p>` : ''}
+      ${c.specialization ? `<p class="muted small">${h(c.specialization)}</p>` : ''}
+      ${ages.length ? `<ul class="chips">${ages.map((a) => `<li>${ageLabel(a, lang)}</li>`).join('')}</ul>` : ''}
+      <div class="tcard-actions">
+        ${c.accountId ? `<a class="btn btn-small btn-dark" href="/trial?teacher=${c.accountId}" data-track="book_click">${L(lang, 'Записатися', 'Book')}</a>` : ''}
+        <a class="btn btn-small btn-ghost" href="/teachers/${c.id}">${L(lang, 'Профіль', 'Profile')}${c.reviewCount ? ` · ${c.reviewCount} ${L(lang, 'відг.', 'rev.')}` : ''}</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function teachersPage(ctx, { teachers, age, subject, subjects }) {
+  const { lang } = ctx;
+  const link = (q) => { const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v)); const x = p.toString(); return `/teachers${x ? `?${x}` : ''}`; };
+  const body = `
+<section class="section teachers-page">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">${L(lang, 'Наші викладачі', 'Our teachers')}</p>
+      <h1>${L(lang, 'Оберіть свого викладача', 'Choose your teacher')}</h1>
+      <p class="muted">${L(lang, 'Рівень, досвід, освіту й підхід кожного викладача видно в профілі. Не знаєте, кого обрати — ми підберемо на пробному уроці.', 'Each teacher’s level, experience, education and approach are in their profile. Not sure? We’ll match you at the trial lesson.')}</p>
+    </div>
+    <nav class="filters" aria-label="${h(L(lang, 'Фільтр', 'Filter'))}">
+      ${subjects.length > 1 ? subjects.map((s) => `<a class="chip-link" href="${link({ subject: s.slug, age })}"${subject === s.slug ? ' aria-current="true"' : ''}>${h(L(lang, s.name_uk, s.name_en))}</a>`).join('') + '<span class="filters-sep"></span>' : ''}
+      <a class="chip-link" href="${link({ subject: subjects.length > 1 ? subject : '' })}"${!age ? ' aria-current="true"' : ''}>${L(lang, 'Усі', 'All')}</a>
+      ${AGES.map((a) => `<a class="chip-link" href="${link({ subject: subjects.length > 1 ? subject : '', age: a })}"${age === a ? ' aria-current="true"' : ''}>${ageLabel(a, lang)}</a>`).join('')}
+    </nav>
+    ${teachers.length ? `<div class="tcards">${teachers.map((c) => teacherCard(c, lang)).join('')}</div>`
+      : `<p class="muted center">${L(lang, 'За цим фільтром викладачів поки немає.', 'No teachers match this filter yet.')} <a href="/trial">${L(lang, 'Допоможіть мені підібрати', 'Help me choose')}</a></p>`}
+    <div class="center teachers-cta"><a class="btn btn-dark" href="/trial">${L(lang, 'Не знаю, кого обрати — підберіть мені', 'Not sure — match me with a teacher')} ${icon.arrow}</a></div>
+  </div>
+</section>`;
+  return layout(ctx, { title: L(lang, 'Викладачі англійської', 'English teachers'), body });
+}
+
+function teacherProfile(ctx, { card, reviews, slots: free, subjects = [] }) {
+  const { lang } = ctx;
+  const ages = agesOf(card);
+  const facts = [
+    [L(lang, 'Рівень англійської', 'English level'), card.english_level ? `${h(card.english_level)}${card.level_proof ? `<small>${icon.check} ${L(lang, 'Підтверджено', 'Verified')}: ${h(card.level_proof)}</small>` : ''}` : ''],
+    [L(lang, 'Досвід викладання', 'Teaching experience'), h(card.experience || '')],
+    [L(lang, 'Освіта', 'Education'), h(card.education || '')],
+    [L(lang, 'Сертифікати', 'Certificates'), h(card.certificates || '')],
+    [L(lang, 'Спеціалізація', 'Specialisation'), h(card.specialization || '')],
+    [L(lang, 'Вік учнів', 'Student ages'), ages.map((a) => ageLabel(a, lang)).join(', ')],
+    [L(lang, 'Предмети', 'Subjects'), subjects.map((s) => h(L(lang, s.name_uk, s.name_en))).join(', ')],
+  ].filter(([, v]) => v);
+  const nearest = free.flatMap((d) => d.times.map((tm) => ({ date: d.date, time: tm }))).slice(0, 8);
+  const book = card.accountId ? `/trial?teacher=${card.accountId}` : '/trial';
+  const body = `
+<section class="section profile">
+  <div class="container profile-grid">
+    <div class="profile-main">
+      <a class="back-link" href="/teachers">← ${L(lang, 'Усі викладачі', 'All teachers')}</a>
+      <div class="profile-head">
+        ${card.photo ? `<img class="profile-photo" src="${h(card.photo)}" alt="${h(card.name)}" width="180" height="180">` : `<span class="profile-photo profile-photo-letter">${h(card.name[0])}</span>`}
+        <div>
+          <h1>${h(card.name)}</h1>
+          ${card.role ? `<p class="lead">${h(card.role)}</p>` : ''}
+          ${ages.length ? `<ul class="chips">${ages.map((a) => `<li>${ageLabel(a, lang)}</li>`).join('')}</ul>` : ''}
+        </div>
+      </div>
+      ${card.about ? `<p class="profile-about">${h(card.about)}</p>` : ''}
+      ${card.video_url ? videoBlock(card.video_url, lang, card.name) : ''}
+      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+      ${card.method ? `<div class="panel"><h2 class="panel-title">${L(lang, 'Як я навчаю', 'How I teach')}</h2><p class="pre">${h(card.method)}</p></div>` : ''}
+      <div class="panel" id="reviews">
+        <h2 class="panel-title">${L(lang, 'Відгуки учнів', 'Student reviews')}${reviews.length ? ` <span class="count-badge">${reviews.length}</span>` : ''}</h2>
+        ${reviews.length ? reviews.slice(0, 6).map((r) => `<figure class="review review-inline">${r.image ? `<img src="${h(r.image)}" alt="${h(L(lang, 'Скриншот відгуку', 'Review screenshot'))}" loading="lazy">` : ''}${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}<figcaption>— ${h(r.name)}</figcaption></figure>`).join('')
+          : `<p class="muted">${L(lang, 'Відгуків поки немає — тут з’являться відгуки справжніх учнів.', 'No reviews yet — real student reviews will appear here.')}</p>`}
+        <a class="btn btn-small btn-ghost" href="/teachers/${card.id}/reviews">${L(lang, 'Усі відгуки / залишити відгук', 'All reviews / write a review')}</a>
+      </div>
+    </div>
+    <aside class="profile-side">
+      <div class="panel sticky-panel">
+        <p class="offer-top">${L(lang, 'Безкоштовний пробний урок', 'Free trial lesson')} · ${config.trialMinutes} ${t(lang, 'unit.min')}</p>
+        ${nearest.length ? `
+        <p class="small muted">${L(lang, 'Найближчий вільний час:', 'Nearest free times:')}</p>
+        <ul class="near-slots">${nearest.map((x) => `<li><a href="${book}&slot=${encodeURIComponent(`${card.accountId}|${x.date}|${x.time}`)}">${h(dayLabel(x.date, lang))} · ${x.time}</a></li>`).join('')}</ul>`
+          : card.accountId ? `<p class="small muted">${L(lang, 'Найближчими днями вільного часу немає — залиште контакт, підберемо.', 'No free times in the coming days — leave your contact and we’ll find one.')}</p>` : ''}
+        <a class="btn btn-dark btn-block" href="${book}" data-track="book_click">${L(lang, 'Записатися до викладача', 'Book with this teacher')} ${icon.arrow}</a>
+        <p class="offer-note">${L(lang, 'Без реєстрації · займає хвилину', 'No sign-up · takes a minute')}</p>
+      </div>
+    </aside>
+  </div>
+</section>`;
+  return layout(ctx, { title: `${card.name} — ${L(lang, 'викладач англійської', 'English teacher')}`, body, events: [{ name: 'ViewContent', track: 'view_teacher' }] });
+}
+
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };

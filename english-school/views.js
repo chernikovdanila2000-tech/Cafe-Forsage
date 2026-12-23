@@ -25,6 +25,7 @@ const day = (value, lang) =>
 const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
 const MESSAGE_TYPES = {
+  'admin.teacherHidden': 'info', 'admin.photoError': 'error',
   'admin.backupMade': 'success',
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
@@ -233,7 +234,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=38">
+<link rel="stylesheet" href="/styles.css?v=39">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -287,7 +288,7 @@ ${body}
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
 ${['page-app', 'page-booking', 'page-auth'].includes(bodyClass) ? '' : require('./pages').stickyCta(lang)}
-<script src="/app.js?v=15" defer></script>
+<script src="/app.js?v=16" defer></script>
 </body>
 </html>`;
 }
@@ -445,23 +446,8 @@ ${teachers.length ? `
       <p class="eyebrow">${T('teachers.eyebrow')}</p>
       <h2>${T('teachers.title')}</h2>
     </div>
-    <div class="teachers teachers-${Math.min(teachers.length, 3)}">
-      ${teachers.map((teacher) => `
-        <article class="teacher">
-          ${teacher.photo
-            ? `<img class="avatar avatar-photo" src="${h(teacher.photo)}" alt="${h(teacher.name)}" loading="lazy" width="112" height="112">`
-            : `<div class="avatar">${h(teacher.name[0])}</div>`}
-          <h3>${h(teacher.name)}</h3>
-          ${teacher.role ? `<p class="teacher-role">${h(teacher.role)}</p>` : ''}
-          ${teacher.about ? `<p class="muted">${h(teacher.about)}</p>` : ''}
-          <div class="teacher-actions">
-            ${teacher.accountId ? `
-            <a class="btn btn-small btn-accent" href="${ctx.user ? `/schedule/${teacher.accountId}` : `/register?next=${encodeURIComponent(`/schedule/${teacher.accountId}`)}`}">${T('trial.button')}</a>
-            <a class="btn btn-small btn-ghost teacher-slots" href="/schedule/${teacher.accountId}">${icon.clock} ${T('schedule.button')}</a>` : ''}
-            <a class="btn btn-small btn-ghost teacher-reviews" href="/teachers/${teacher.id}/reviews">${icon.quote} ${T('teacherReviews.button')}${teacher.reviewCount ? ` <span class="count-badge">${teacher.reviewCount}</span>` : ''}</a>
-          </div>
-        </article>`).join('')}
-    </div>
+    <div class="tcards">${teachers.slice(0, 6).map((c) => P.teacherCard(c, lang)).join('')}</div>
+    <div class="center teachers-cta"><a class="btn btn-ghost" href="/teachers">${lang === 'en' ? 'All teachers' : 'Усі викладачі'} ${icon.arrow}</a></div>
   </div>
 </section>` : ''}
 
