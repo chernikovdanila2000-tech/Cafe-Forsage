@@ -237,6 +237,7 @@ app.get('/robots.txt', (req, res) => {
 
 app.get('/sitemap.xml', (req, res) => {
   const pagesList = ['/', '/trial', '/teachers', '/kids', '/teens', '/adults', '/nmt', '/progress', '/offer', '/privacy',
+    ...db.subjects.visible().filter((x) => x.slug !== 'english').map((x) => `/${x.slug}`),
     ...teacherCards().map((c) => `/teachers/${c.id}`)];
   const urls = pagesList.map((p) => `<url><loc>${siteBase(req)}${p}</loc></url>`).join('');
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
@@ -294,6 +295,16 @@ app.get(['/kids', '/teens', '/adults', '/nmt'], (req, res) => {
   const ids = new Set(list.map((c) => c.id));
   const reviews = db.reviews.published().filter((r) => ids.has(r.teacher_id));
   res.send(pages.directionPage(ctx(req), { slug, teachers: list, reviews }));
+});
+
+// Сторінка предмета (не англійська): /math тощо. Прихований предмет бачить лише адміністратор.
+app.get('/:slug([a-z][a-z0-9-]{1,19})', (req, res, next) => {
+  const s = db.subjects.get(req.params.slug);
+  if (!s || s.slug === 'english') return next();
+  const preview = !s.active;
+  if (preview && !req.user?.is_admin) return notFound(req, res);
+  const list = teacherCards().filter((c) => c.account && db.subjects.teaches(c.account.id, s.slug));
+  res.send(pages.subjectPage(ctx(req), { subject: s, teachers: list, preview }));
 });
 
 // Список викладачів із фільтрами за предметом і віком учнів.
@@ -850,9 +861,9 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const money = (v) => Math.max(Math.round(Number(String(v || '').replace(',', '.')) || 0), 0);
 
 // Проведене заняття: якщо учень заплатив напряму — спершу оплата (на 1 заняття), і заняття списується саме з неї.
-function logLesson({ studentId, teacherId, date, format = 'individual', kind = 'lesson', bookingId = null, paid = 0, receivedBy = null, note = null }) {
-  const orderId = kind === 'lesson' && paid > 0 ? db.orders.createManual({ userId: studentId, format, amount: paid, receivedBy, note }) : null;
-  db.lessons.record({ studentId, teacherId, date, format, kind, bookingId, orderId, note });
+function logLesson({ studentId, teacherId, date, format = 'individual', kind = 'lesson', bookingId = null, paid = 0, receivedBy = null, note = null, subject = 'english' }) {
+  const orderId = kind === 'lesson' && paid > 0 ? db.orders.createManual({ userId: studentId, format, amount: paid, receivedBy, note, subject }) : null;
+  db.lessons.record({ studentId, teacherId, date, format, kind, bookingId, orderId, note, subject });
 }
 
 // Запис у минулому: викладач (свій) або адміністратор позначає, чи відбулося заняття.
@@ -864,7 +875,7 @@ app.post('/bookings/:id/:result(held|missed)', requireUser, (req, res) => {
   if (`${b.date} ${b.time}` >= slots.now()) return res.redirect(back);
   if (!db.bookings.setStatus(b.id, req.params.result)) return res.redirect(back);
   if (req.params.result === 'held') {
-    logLesson({ studentId: b.student_id, teacherId: b.teacher_id, date: b.date, format: b.format || 'individual', kind: b.kind, bookingId: b.id,
+    logLesson({ studentId: b.student_id, teacherId: b.teacher_id, date: b.date, format: b.format || 'individual', kind: b.kind, bookingId: b.id, subject: b.subject || 'english',
       paid: money(req.body.paid), receivedBy: user.is_admin ? null : user.id, note: field(req.body.note, 200) || null });
   }
   res.redirect(`${back.split('#')[0]}?msg=${user.is_admin ? 'admin' : 'teacher'}.marked#unmarked`);
@@ -1203,6 +1214,38 @@ admin.post('/requests/:id/:status', (req, res) => {
   if (!db.requests.STATUSES.includes(status)) return notFound(req, res);
   db.requests.setStatus(Number(req.params.id), status);
   res.redirect((req.get('referer') || '').includes('/admin/requests') ? '/admin/requests' : '/admin');
+});
+
+// ---------- Предмети й ціни ----------
+const renderSubjects = (req, res, error) => {
+  const teachersBySubject = {};
+  for (const tc of db.users.teachers()) for (const slug of db.subjects.ofTeacher(tc.id)) (teachersBySubject[slug] ||= []).push(tc);
+  res.status(error ? 400 : 200).send(adminPages.adminSubjects(ctx(req), { subjects: db.subjects.all(), teachersBySubject, counts: adminCounts(), error }));
+};
+admin.get('/subjects', (req, res) => renderSubjects(req, res));
+admin.post('/subjects/:slug', (req, res) => {
+  const s = db.subjects.get(req.params.slug);
+  if (!s) return notFound(req, res);
+  const intOrNull = (v, max) => {
+    const x = String(v ?? '').trim();
+    if (!x) return null;
+    return /^\d+$/.test(x) && Number(x) <= max ? Number(x) : NaN;
+  };
+  const en = s.slug === 'english';
+  const f = {
+    name_uk: field(req.body.name_uk, 60) || s.name_uk, name_en: field(req.body.name_en, 60) || s.name_en,
+    active: en ? true : req.body.active === '1',
+    // Ціни англійської тут не змінюються (вони в «Налаштуваннях»).
+    price_single: en ? s.price_single : intOrNull(req.body.price_single, 100000),
+    pack_lessons: en ? s.pack_lessons : intOrNull(req.body.pack_lessons, 100),
+    pack_price: en ? s.pack_price : intOrNull(req.body.pack_price, 1000000),
+    teacher_pay: intOrNull(req.body.teacher_pay, 100000), teacher_pay_trial: intOrNull(req.body.teacher_pay_trial, 100000),
+    intro_uk: field(req.body.intro_uk, 800), intro_en: field(req.body.intro_en, 800), materials: field(req.body.materials, 1500),
+  };
+  if (Object.values(f).some((v) => Number.isNaN(v))) return renderSubjects(req, res, `${s.name_uk}: ціни й ставки — цілі числа в гривнях.`);
+  if (f.active && !en && !f.price_single) return renderSubjects(req, res, `${s.name_uk}: щоб активувати предмет, вкажіть ціну заняття.`);
+  db.subjects.update(s.slug, f);
+  res.redirect('/admin/subjects?msg=admin.saved');
 });
 
 // ---------- Маркетинг і фінанси ----------

@@ -565,6 +565,56 @@ function reviewCard(r, lang) {
 // Фото без підтвердженої згоди ніде не показуємо.
 const showable = (r) => r.kind !== 'photo' || (r.consent && r.image);
 
+// ---------- Сторінка предмета (напр. математика) ----------
+
+function subjectPage(ctx, { subject: s, teachers, preview }) {
+  const { lang } = ctx;
+  const name = L(lang, s.name_uk, s.name_en);
+  const single = config.product(`${s.slug}_single`) || config.subjectProduct(`${s.slug}_single`, { evenHidden: true });
+  const pack = config.product(`${s.slug}_pack`) || config.subjectProduct(`${s.slug}_pack`, { evenHidden: true });
+  const materials = String(s.materials || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const intro = L(lang, s.intro_uk, s.intro_en) || L(lang, `Індивідуальні онлайн-заняття: ${s.name_uk.toLowerCase()} з викладачем, який пояснює зрозуміло й підлаштовується під рівень учня.`, `One-to-one online ${s.name_en.toLowerCase()} lessons with a teacher who explains clearly and adapts to the student.`);
+  const body = `
+${preview ? `<div class="flash flash-info container">${L(lang, 'Попередній перегляд: предмет прихований, клієнти цю сторінку не бачать.', 'Preview: this subject is hidden from clients.')}</div>` : ''}
+<section class="dir-hero">
+  <div class="container dir-hero-inner">
+    <div>
+      <p class="eyebrow">Inkwell Academy</p>
+      <h1>${h(name)}</h1>
+      <p class="lead">${h(intro)}</p>
+      <div class="hero-actions">
+        <a class="btn btn-dark" href="/trial?subject=${h(s.slug)}" data-track="book_click">${L(lang, 'Записатися на безкоштовний урок', 'Book a free trial lesson')} ${icon.arrow}</a>
+        ${teachers.length ? `<a class="btn btn-ghost" href="/teachers?subject=${h(s.slug)}">${L(lang, 'Викладачі', 'Teachers')}</a>` : ''}
+      </div>
+    </div>
+    <aside class="offer-card">
+      <p class="offer-top">${L(lang, 'Ціни', 'Prices')}</p>
+      <ul class="offer-list">
+        <li><span>${L(lang, 'Пробний урок', 'Trial lesson')}<small>${config.trialMinutes} ${t(lang, 'unit.min')}</small></span><b>${L(lang, 'Безкоштовно', 'Free')}</b></li>
+        ${single ? `<li><span>${L(lang, 'Індивідуальне заняття', 'One-to-one lesson')}<small>${config.lessonDuration} ${t(lang, 'unit.min')}</small></span><b>${money(single.price, lang)}</b></li>` : ''}
+        ${pack ? `<li><span>${L(lang, `Абонемент ${pack.lessons} занять`, `${pack.lessons}-lesson package`)}${pack.save ? `<small>${L(lang, `економія ${money(pack.save, lang)}`, `save ${money(pack.save, lang)}`)}</small>` : ''}</span><b>${money(pack.price, lang)}</b></li>` : ''}
+      </ul>
+      <a class="btn btn-accent btn-block" href="/trial?subject=${h(s.slug)}">${L(lang, 'Обрати час пробного уроку', 'Pick a trial time')} ${icon.arrow}</a>
+      ${ctx.user && !preview && (single || pack) ? `<p class="offer-note">${single ? `<a href="/pay/${h(single.id)}">${L(lang, 'Оплатити заняття', 'Pay for a lesson')}</a>` : ''}${single && pack ? ' · ' : ''}${pack ? `<a href="/pay/${h(pack.id)}">${L(lang, 'Оплатити абонемент', 'Pay for a package')}</a>` : ''}</p>` : ''}
+    </aside>
+  </div>
+</section>
+${materials.length ? `
+<section class="section"><div class="container narrow">
+  <h2>${L(lang, 'Матеріали й теми', 'Materials and topics')}</h2>
+  <div class="panel includes"><ul>${materials.map((m) => `<li>${icon.check} ${h(m)}</li>`).join('')}</ul></div>
+</div></section>` : ''}
+<section class="section section-tint"><div class="container">
+  <div class="section-head"><h2>${L(lang, 'Викладачі', 'Teachers')}</h2></div>
+  ${teachers.length ? `<div class="tcards">${teachers.map((c) => teacherCard(c, lang)).join('')}</div>` : `<p class="muted center">${L(lang, 'Підберемо викладача після заявки.', 'We’ll match a teacher after your request.')}</p>`}
+</div></section>
+<section class="section cta-band"><div class="container center">
+  <h2>${L(lang, 'Почніть з безкоштовного пробного уроку', 'Start with a free trial lesson')}</h2>
+  <a class="btn btn-dark" href="/trial?subject=${h(s.slug)}">${L(lang, 'Обрати час', 'Pick a time')} ${icon.arrow}</a>
+</div></section>`;
+  return layout(ctx, { title: name, description: intro, body, noindex: preview });
+}
+
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { reviewCard, showable, directionPage, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { subjectPage, reviewCard, showable, directionPage, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };

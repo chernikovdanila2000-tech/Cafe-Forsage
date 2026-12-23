@@ -458,7 +458,7 @@ const sessions = {
 
 // Абонементи (на 4, 8, 12, 16 занять) будь-якого формату; разові заняття й автоматичні заявки — ні.
 const PACKAGE_IDS = ['pack4', 'monthly', 'pack12', 'pack16'];
-const isPackage = (order) => Boolean(order) && !order.auto && PACKAGE_IDS.includes(String(order.product || '').replace(/^(pair|group)_/, ''));
+const isPackage = (order) => Boolean(order) && !order.auto && (PACKAGE_IDS.includes(String(order.product || '').replace(/^(pair|group)_/, '')) || /^[a-z][a-z0-9-]+_pack$/.test(String(order.product || '')));
 
 // Київська дата 'YYYY-MM-DD' для моменту (Date) або UTC-рядка SQLite 'YYYY-MM-DD HH:MM:SS'.
 function kyivDate(value = new Date()) {
@@ -506,8 +506,8 @@ const orders = {
         .run(next.amount, lessonCount, next.contact, format, people, mode, names, open.id);
       return next;
     }
-    const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(userId, product.id, lessonCount, amount, contact, format, people, mode, names);
+    const result = db.prepare('INSERT INTO orders (user_id, product, lessons, amount, contact, format, people, party_mode, party_names, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(userId, product.id, lessonCount, amount, contact, format, people, mode, names, product.subject || 'english');
     return db.prepare('SELECT * FROM orders WHERE id = ?').get(result.lastInsertRowid);
   },
   // Автоматична заявка на оплату заброньованих занять: qty разових занять цього формату.
@@ -547,10 +547,10 @@ const orders = {
   },
   // Оплата напряму (готівкою / на картку), яку вносять вручну: одразу «оплачено».
   // receivedBy — викладач, якщо гроші отримав він сам (тоді у звіті їх віднімаємо від його виплати).
-  createManual({ userId, format = 'individual', lessons = 1, amount, receivedBy = null, note = null }) {
-    const product = format === 'individual' ? 'single' : `${format}_single`;
-    const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, received_by, note)
-      VALUES (?, ?, ?, ?, 'Оплачено напряму', ?, 'paid', datetime('now'), 1, ?, ?)`).run(userId, product, lessons, amount, format, receivedBy, note);
+  createManual({ userId, format = 'individual', lessons = 1, amount, receivedBy = null, note = null, subject = 'english' }) {
+    const product = subject && subject !== 'english' ? `${subject}_single` : (format === 'individual' ? 'single' : `${format}_single`);
+    const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, received_by, note, subject)
+      VALUES (?, ?, ?, ?, 'Оплачено напряму', ?, 'paid', datetime('now'), 1, ?, ?, ?)`).run(userId, product, lessons, amount, format, receivedBy, note, subject || 'english');
     requests.advanceForUser(userId, 'bought');
     return Number(r.lastInsertRowid);
   },
@@ -605,19 +605,19 @@ const lessons = {
         const pkg = isPackage(o);
         const start = o.paid_at ? kyivDate(o.paid_at) : kyivDate(o.created_at);
         const until = pkg ? o.valid_until || validUntilFrom(start) : null;
-        return { order: o, id: o.id, format: o.format || 'individual', isPackage: pkg, start, until, bought: o.lessons, used: 0 };
+        return { order: o, id: o.id, format: o.format || 'individual', subject: o.subject || 'english', isPackage: pkg, start, until, bought: o.lessons, used: 0 };
       });
     const byId = new Map(paid.map((c) => [c.id, c]));
     const order = (a, b) => (a.until || '9999').localeCompare(b.until || '9999') || a.id - b.id;
     const rows = db.prepare('SELECT * FROM attendance WHERE user_id = ? ORDER BY COALESCE(lesson_date, held_at), id').all(userId)
-      .map((a) => ({ ...a, day: a.lesson_date || kyivDate(a.held_at), format: a.format || 'individual', credit: null }));
+      .map((a) => ({ ...a, day: a.lesson_date || kyivDate(a.held_at), format: a.format || 'individual', subject: a.subject || 'english', credit: null }));
     // Спершу — заняття, прив'язані до конкретної оплати (оплачено напряму), потім решта.
     for (const a of rows.filter((x) => x.kind === 'lesson' && x.order_id && byId.has(x.order_id))) {
       const c = byId.get(a.order_id);
       if (c.used < c.bought) { c.used += 1; a.credit = c; }
     }
     for (const a of rows.filter((x) => x.kind === 'lesson' && !x.credit)) {
-      const open = paid.filter((c) => c.format === a.format && c.used < c.bought).sort(order);
+      const open = paid.filter((c) => c.format === a.format && c.subject === a.subject && c.used < c.bought).sort(order);
       const pick = open.find((c) => c.start <= a.day && (!c.until || a.day <= c.until)) || open[0];
       if (pick) { pick.used += 1; a.credit = pick; }
     }
@@ -630,9 +630,9 @@ const lessons = {
     return { paid, rows };
   },
   // Записати проведене заняття (пробні не списуються з оплачених).
-  record({ studentId, teacherId = null, date, format = 'individual', kind = 'lesson', bookingId = null, orderId = null, note = null }) {
-    db.prepare('INSERT INTO attendance (user_id, format, teacher_id, booking_id, lesson_date, kind, order_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(studentId, format, teacherId, bookingId, date || kyivDate(), kind, orderId, note);
+  record({ studentId, teacherId = null, date, format = 'individual', kind = 'lesson', bookingId = null, orderId = null, note = null, subject = 'english' }) {
+    db.prepare('INSERT INTO attendance (user_id, format, teacher_id, booking_id, lesson_date, kind, order_id, note, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(studentId, format, teacherId, bookingId, date || kyivDate(), kind, orderId, note, subject || 'english');
     if (kind === 'trial') requests.advanceForUser(studentId, 'trial_done');
   },
   // Скільки занять оплачено, проведено й лишилося (згорілі заняття абонементів не рахуються).
@@ -853,7 +853,12 @@ const BOOKING_JOIN = 'FROM bookings b JOIN users s ON s.id = b.student_id JOIN u
 
 const bookings = {
   // Повертає id запису або null, якщо цей час уже зайняли.
-  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null, format = 'individual', party = {}, subject = 'english' }) {
+  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null, format = 'individual', party = {}, subject }) {
+    // Предмет не вказано: англійська, а якщо викладач її не веде — його перший предмет.
+    if (!subject) {
+      const own = subjects.ofTeacher(teacherId);
+      subject = own.includes('english') ? 'english' : own[0] || 'english';
+    }
     try {
       return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(teacherId, studentId, date, time, kind, contact, format, party.people || 1, party.party_mode || null, party.party_names || null, subject || 'english').lastInsertRowid);

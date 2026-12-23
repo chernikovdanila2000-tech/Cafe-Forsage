@@ -275,4 +275,49 @@ function adminMarketing(ctx, { r, filter, subjects, teachers, counts, error }) {
   return adminLayout(ctx, 'marketing', { title: 'Маркетинг і фінанси', content, counts, error });
 }
 
-module.exports = { adminMarketing, LEAD_STATUS, leadSource, leadsTable, adminLeads, REVIEW_KINDS, adminReviewsPage, del, adminTeachersList, adminTeacherEdit, money, dateTime, icon, config };
+// ---------- Предмети й ціни ----------
+
+function adminSubjects(ctx, { subjects, teachersBySubject, counts, error }) {
+  const num = (v) => (v === null || v === undefined ? '' : String(v));
+  const content = `
+    <p class="admin-hint">Тут вмикаються предмети й задаються їхні ціни та внутрішня оплата викладачам (клієнтам не показується). <b>Ціни англійської</b> редагуються в <a href="/admin/settings">Налаштуваннях</a> — тут для англійської лише ставка викладача й опис. Вже оплачені абонементи не змінюються: сума й кількість занять зберігаються в замовленні на момент покупки.</p>
+    ${subjects.map((s) => {
+      const en = s.slug === 'english';
+      const teachers = teachersBySubject[s.slug] || [];
+      return `
+      <form method="post" action="/admin/subjects/${h(s.slug)}" class="panel form settings subject-card${s.active ? '' : ' is-hidden'}">
+        <div class="subject-head">
+          <h2 class="panel-title">${h(s.name_uk)} ${s.active ? '<span class="pill pill-paid">Активний — видно на сайті</span>' : '<span class="pill pill-cancelled">Прихований</span>'}</h2>
+          ${s.active && !en ? `<a href="/${h(s.slug)}" target="_blank">Сторінка предмета</a>` : ''}
+          ${!s.active ? `<a href="/${h(s.slug)}" target="_blank">Попередній перегляд (лише для адміна)</a>` : ''}
+        </div>
+        <div class="form-2">
+          <label>Назва (укр.)<input name="name_uk" required maxlength="60" value="${h(s.name_uk)}"></label>
+          <label>Назва (англ.)<input name="name_en" required maxlength="60" value="${h(s.name_en)}"></label>
+        </div>
+        ${en ? '' : `
+        <div class="form-3">
+          <label>Ціна заняття, ₴<input name="price_single" inputmode="numeric" maxlength="6" value="${num(s.price_single)}"></label>
+          <label>Занять в абонементі<input name="pack_lessons" inputmode="numeric" maxlength="3" value="${num(s.pack_lessons)}"></label>
+          <label>Ціна абонемента, ₴<input name="pack_price" inputmode="numeric" maxlength="7" value="${num(s.pack_price)}"></label>
+        </div>`}
+        <div class="form-2">
+          <label>Оплата викладачу за заняття, ₴ <span class="optional">— внутрішнє, не показується клієнтам</span><input name="teacher_pay" inputmode="numeric" maxlength="6" value="${num(s.teacher_pay)}"></label>
+          <label>Оплата викладачу за пробний, ₴ <span class="optional">— 0, якщо не оплачується</span><input name="teacher_pay_trial" inputmode="numeric" maxlength="6" value="${num(s.teacher_pay_trial)}"></label>
+        </div>
+        <div class="form-2">
+          <label>Опис для сторінки (укр.)<textarea name="intro_uk" rows="3" maxlength="800">${h(s.intro_uk || '')}</textarea></label>
+          <label>Опис для сторінки (англ.)<textarea name="intro_en" rows="3" maxlength="800">${h(s.intro_en || '')}</textarea></label>
+        </div>
+        <label>Матеріали <span class="optional">— кожен з нового рядка</span><textarea name="materials" rows="3" maxlength="1500">${h(s.materials || '')}</textarea></label>
+        <p class="small">Викладачі предмета: ${teachers.length ? teachers.map((x) => h(x.name)).join(', ') : '<b>немає</b> — призначте в профілі викладача (розділ «Викладачі» → «Предмети»)'}</p>
+        <div class="settings-actions">
+          ${en ? '<input type="hidden" name="active" value="1">' : `<label class="checkbox"><input type="checkbox" name="active" value="1"${s.active ? ' checked' : ''}> Активувати предмет (показати на сайті й у записі)</label>`}
+          <button class="btn btn-dark">Зберегти</button>
+        </div>
+      </form>`;
+    }).join('')}`;
+  return adminLayout(ctx, 'subjects', { title: 'Предмети й ціни', content, counts, error });
+}
+
+module.exports = { adminSubjects, adminMarketing, LEAD_STATUS, leadSource, leadsTable, adminLeads, REVIEW_KINDS, adminReviewsPage, del, adminTeachersList, adminTeacherEdit, money, dateTime, icon, config };

@@ -59,7 +59,12 @@ const lessonsLabel = (n, lang) => {
   return t(lang, few ? 'product.lessonsFew' : 'product.lessons', { n });
 };
 const productName = (productId, lang) => {
-  const product = config.product(productId);
+  const product = config.product(productId) || config.subjectProduct(productId, { evenHidden: true });
+  if (product && product.subject) {
+    const s = require('./db').subjects.get(product.subject);
+    const name = s ? (lang === 'en' ? s.name_en : s.name_uk) : product.subject;
+    return `${name}: ${product.base === 'single' ? t(lang, 'product.single') : t(lang, 'product.pack', { lessons: lessonsLabel(product.lessons, lang) })}`;
+  }
   const format = product ? product.format : 'individual';
   const lessons = lessonsLabel(product ? product.lessons : 8, lang);
   const single = (product ? product.base : productId) === 'single';
@@ -258,7 +263,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">

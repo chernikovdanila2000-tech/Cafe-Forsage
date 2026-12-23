@@ -152,7 +152,23 @@ const config = {
   },
   product(id) {
     const all = this.allProducts;
-    return Object.hasOwn(all, id) ? all[id] : null;
+    if (Object.hasOwn(all, id)) return all[id];
+    return this.subjectProduct(id);
+  },
+  // Товари інших предметів (напр. math_single, math_pack): ціни — з «Предмети й ціни» в адмінці.
+  // Ціни англійської тут не беруться й не змінюються.
+  subjectProduct(id, { evenHidden = false } = {}) {
+    const m = /^([a-z][a-z0-9-]{1,19})_(single|pack)$/.exec(String(id || ''));
+    if (!m || m[1] === 'english' || this.FORMATS.includes(m[1])) return null;
+    const s = require('./db').subjects.get(m[1]);
+    if (!s || (!s.active && !evenHidden)) return null;
+    const single = Number(s.price_single) || 0;
+    if (m[2] === 'single') return single ? { id, base: 'single', format: 'individual', subject: s.slug, lessons: 1, price: single, fullPrice: single, each: single, save: 0 } : null;
+    const lessons = Number(s.pack_lessons) || 0;
+    const price = Number(s.pack_price) || 0;
+    if (!lessons || !price) return null;
+    const fullPrice = lessons * single;
+    return { id, base: 'pack', format: 'individual', subject: s.slug, lessons, price, fullPrice, each: Math.round((price / lessons) * 100) / 100, save: Math.max(fullPrice - price, 0), perWeek: Math.max(Math.round(lessons / 4), 1) };
   },
   packagesOf(format) {
     const all = this.allProducts;
