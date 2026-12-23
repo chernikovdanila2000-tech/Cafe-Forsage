@@ -348,11 +348,15 @@ function teacherCard(c, lang) {
       <h3><a href="/teachers/${c.id}">${h(c.name)}</a></h3>
       ${c.english_level ? `<p class="tcard-level">${L(lang, 'Англійська', 'English')}: <b>${h(c.english_level)}</b>${c.level_proof ? ` <span class="verified" title="${h(c.level_proof)}">${icon.check} ${L(lang, 'підтверджено', 'verified')}</span>` : ''}</p>` : ''}
       ${c.role ? `<p class="tcard-role">${h(c.role)}</p>` : ''}
-      ${c.specialization ? `<p class="muted small">${h(c.specialization)}</p>` : ''}
+      ${c.about ? `<p class="tcard-about">${h(c.about)}</p>` : ''}
       ${ages.length ? `<ul class="chips">${ages.map((a) => `<li>${ageLabel(a, lang)}</li>`).join('')}</ul>` : ''}
       <div class="tcard-actions">
         ${c.accountId ? `<a class="btn btn-small btn-dark" href="/trial?teacher=${c.accountId}" data-track="book_click">${L(lang, 'Записатися', 'Book')}</a>` : ''}
-        <a class="btn btn-small btn-ghost" href="/teachers/${c.id}">${L(lang, 'Профіль', 'Profile')}${c.reviewCount ? ` · ${c.reviewCount} ${L(lang, 'відг.', 'rev.')}` : ''}</a>
+        <a class="btn btn-small btn-ghost" href="/teachers/${c.id}">${L(lang, 'Профіль', 'Profile')}</a>
+      </div>
+      <div class="tcard-links">
+        ${c.accountId ? `<a href="/schedule/${c.accountId}">${icon.clock} ${t(lang, 'schedule.button')}</a>` : ''}
+        <a href="/teachers/${c.id}/reviews">${t(lang, 'teacherReviews.button')}${c.reviewCount ? ` <span class="count-badge">${c.reviewCount}</span>` : ''}</a>
       </div>
     </div>
   </article>`;

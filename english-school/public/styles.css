@@ -1067,3 +1067,7 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
   .facts div:nth-child(2) { border-top: 1px solid var(--line); }
   .facts div:nth-child(odd) { border-right: 0; }
 }
+.tcard-about { margin: 4px 0 0; font-size: .92rem; color: var(--ink-soft); }
+.tcard-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; font-weight: 600; padding-top: 8px; }
+.tcard-links a { display: inline-flex; gap: 5px; align-items: center; text-decoration: none; color: var(--accent-dark); }
+.tcard-links svg { width: 15px; height: 15px; }
