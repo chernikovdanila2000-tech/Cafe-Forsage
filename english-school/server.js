@@ -138,13 +138,18 @@ function trackUtm(req, res) {
 
 app.use((req, res, next) => {
   req.user = db.sessions.user(readCookie(req, COOKIE));
-  const lang = readCookie(req, LANG_COOKIE);
+  // Мова: ?lang=en|uk у посиланні (для пошуковиків і реклами) має перевагу й запам'ятовується; далі — cookie.
+  const fromQuery = typeof req.query.lang === 'string' && LANGS.includes(req.query.lang) ? req.query.lang : null;
+  if (fromQuery && req.method === 'GET' && readCookie(req, LANG_COOKIE) !== fromQuery) res.cookie(LANG_COOKIE, fromQuery, cookieOptions(365 * DAY, false));
+  const lang = fromQuery || readCookie(req, LANG_COOKIE);
   req.lang = LANGS.includes(lang) ? lang : DEFAULT_LANG;
   req.source = req.method === 'GET' ? trackSource(req, res) : readCookie(req, SOURCE_COOKIE) || '';
   req.utm = req.method === 'GET' ? trackUtm(req, res) : readUtm(req);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  if (req.secure || req.get('x-forwarded-proto') === 'https') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
 
@@ -232,15 +237,17 @@ app.get('/health', (req, res) => {
 const siteBase = (req) => config.siteUrl || `${req.protocol}://${req.get('host')}`;
 
 app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /dashboard\nDisallow: /account\nDisallow: /pay/\nSitemap: ${siteBase(req)}/sitemap.xml\n`);
+  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /dashboard\nDisallow: /account\nDisallow: /pay/\nDisallow: /checkout/\nDisallow: /progress/s/\nDisallow: /progress/invite/\nDisallow: /trial/done/\nDisallow: /trial/ics/\nDisallow: /teacher\nSitemap: ${siteBase(req)}/sitemap.xml\n`);
 });
 
 app.get('/sitemap.xml', (req, res) => {
   const pagesList = ['/', '/trial', '/teachers', '/kids', '/teens', '/adults', '/nmt', '/progress', '/offer', '/privacy',
     ...db.subjects.visible().filter((x) => x.slug !== 'english').map((x) => `/${x.slug}`),
     ...teacherCards().map((c) => `/teachers/${c.id}`)];
-  const urls = pagesList.map((p) => `<url><loc>${siteBase(req)}${p}</loc></url>`).join('');
-  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+  // Кожна сторінка — українською й англійською (?lang=en), з xhtml:link hreflang.
+  const alt = (p) => `<xhtml:link rel="alternate" hreflang="uk" href="${siteBase(req)}${p}"/><xhtml:link rel="alternate" hreflang="en" href="${siteBase(req)}${p}?lang=en"/>`;
+  const urls = pagesList.map((p) => `<url><loc>${siteBase(req)}${p}</loc>${alt(p)}</url><url><loc>${siteBase(req)}${p}?lang=en</loc>${alt(p)}</url>`).join('');
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`);
 });
 
 // Перемикач мови: запам'ятовуємо вибір у cookie й повертаємо на ту саму сторінку.

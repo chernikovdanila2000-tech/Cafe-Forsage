@@ -228,7 +228,7 @@ function langSwitch(lang) {
     </div>`;
 }
 
-function layout(ctx, { title, description: pageDescription, body, bodyClass = '', events = [], noindex = false, notice, error }) {
+function layout(ctx, { title, description: pageDescription, body, bodyClass = '', events = [], noindex = false, notice, error, jsonld = null }) {
   const { lang, user, msg, origin, path, hasTeachers, hasReviews } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const name = config.schoolName;
@@ -246,16 +246,20 @@ function layout(ctx, { title, description: pageDescription, body, bodyClass = ''
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${h(pageTitle)}</title>
 <meta name="description" content="${h(description)}">
-${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${h(base + path)}">`}
+${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${h(base + path + (lang === 'en' ? '?lang=en' : ''))}">
+<link rel="alternate" hreflang="uk" href="${h(base + path)}">
+<link rel="alternate" hreflang="en" href="${h(`${base + path}?lang=en`)}">
+<link rel="alternate" hreflang="x-default" href="${h(base + path)}">`}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${h(name)}">
 <meta property="og:title" content="${h(pageTitle)}">
 <meta property="og:description" content="${h(description)}">
-<meta property="og:url" content="${h(base + path)}">
+<meta property="og:url" content="${h(base + path + (lang === 'en' ? '?lang=en' : ''))}">
 <meta property="og:image" content="${h(base)}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="${lang === 'uk' ? 'uk_UA' : 'en_GB'}">
+${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#3a2840">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -534,7 +538,22 @@ ${reviews.length ? `
     </div>
   </div>
 </section>`;
-  return layout(ctx, { body });
+  const site = config.siteUrl || ctx.origin;
+  // Структуровані дані для пошуковиків: лише факти (назва, адреса сайту, ціни, соцмережі) — без вигаданих рейтингів.
+  const jsonld = {
+    '@context': 'https://schema.org',
+    '@type': 'EducationalOrganization',
+    name: config.schoolName,
+    url: site,
+    logo: `${site}/favicon.svg`,
+    description: T('hero.lead').replace(/<[^>]+>/g, ''),
+    sameAs: contacts().filter((l) => l.external).map((l) => l.href),
+    makesOffer: [
+      { '@type': 'Offer', name: lang === 'en' ? 'Free trial lesson' : 'Безкоштовний пробний урок', price: 0, priceCurrency: 'UAH' },
+      { '@type': 'Offer', name: lang === 'en' ? 'One-to-one English lesson' : 'Індивідуальне заняття англійською', price: config.lessonPrice, priceCurrency: 'UAH' },
+    ],
+  };
+  return layout(ctx, { body, jsonld });
 }
 
 function thanks(ctx) {

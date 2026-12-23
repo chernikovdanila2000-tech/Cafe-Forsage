@@ -31,3 +31,19 @@ test('англійська версія й sitemap', async () => {
   const map = (await b.request('/sitemap.xml')).text;
   for (const p of ['/kids', '/teens', '/adults', '/nmt', '/teachers', '/trial']) assert.match(map, new RegExp(`<loc>[^<]+${p}</loc>`));
 });
+
+test('SEO: ?lang=en, hreflang, canonical, JSON-LD без рейтингів, robots закриває приватні сторінки', async () => {
+  const b = makeBrowser(site.base);
+  const en = await b.request('/kids?lang=en');
+  assert.match(en.text, /<html lang="en">/);
+  assert.match(en.text, /<link rel="canonical" href="[^"]+\/kids\?lang=en">/);
+  assert.match(en.text, /hreflang="uk" href="[^"]+\/kids"/);
+  assert.match(en.text, /hreflang="en" href="[^"]+\/kids\?lang=en"/);
+  const home = (await makeBrowser(site.base).request('/')).text;
+  const ld = JSON.parse(home.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  assert.equal(ld['@type'], 'EducationalOrganization');
+  assert.ok(!('aggregateRating' in ld) && !('review' in ld), 'жодних вигаданих рейтингів');
+  const robots = (await b.request('/robots.txt')).text;
+  for (const p of ['/admin', '/progress/s/', '/trial/done/', '/checkout/']) assert.ok(robots.includes(`Disallow: ${p}`), p);
+  assert.match((await b.request('/sitemap.xml')).text, /hreflang="en" href="[^"]+\/nmt\?lang=en"/);
+});
