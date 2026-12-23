@@ -26,6 +26,8 @@ const notify = require('./notify');
 const slots = require('./slots');
 const sms = require('./sms');
 const tgbot = require('./tgbot');
+const pages = require('./pages');
+const track = require('./track');
 const { t, LANGS, DEFAULT_LANG } = require('./i18n');
 
 db.ensureAdmin();
@@ -113,11 +115,32 @@ function trackSource(req, res) {
   return '';
 }
 
+// Повні UTM-мітки (source, medium, campaign, content, term) і сторінка входу — для звіту по рекламі.
+const UTM_COOKIE = 'utm';
+const UTM_KEYS = ['source', 'medium', 'campaign', 'content', 'term'];
+function readUtm(req) {
+  try { const v = JSON.parse(readCookie(req, UTM_COOKIE) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+function trackUtm(req, res) {
+  const fresh = {};
+  for (const k of UTM_KEYS) { const v = String(req.query[`utm_${k}`] || '').trim().slice(0, 80); if (v) fresh[k] = v; }
+  if (!fresh.source && (req.query.fbclid || req.query.gclid)) fresh.source = req.query.gclid ? 'google' : 'facebook';
+  if (fresh.source) {
+    fresh.landing = req.path.slice(0, 80);
+    res.cookie(UTM_COOKIE, JSON.stringify(fresh), cookieOptions(30 * DAY));
+    // Ідентифікатор кліку Meta: _fbc (формат fb.1.<час>.<fbclid>) — для зіставлення конверсій після згоди.
+    if (req.query.fbclid) res.cookie('_fbc', `fb.1.${Date.now()}.${String(req.query.fbclid).slice(0, 200)}`, cookieOptions(90 * DAY, false));
+    return fresh;
+  }
+  return readUtm(req);
+}
+
 app.use((req, res, next) => {
   req.user = db.sessions.user(readCookie(req, COOKIE));
   const lang = readCookie(req, LANG_COOKIE);
   req.lang = LANGS.includes(lang) ? lang : DEFAULT_LANG;
   req.source = req.method === 'GET' ? trackSource(req, res) : readCookie(req, SOURCE_COOKIE) || '';
+  req.utm = req.method === 'GET' ? trackUtm(req, res) : readUtm(req);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -232,6 +255,10 @@ app.get('/lang/:code', (req, res) => {
 
 // ---------- Публічні сторінки ----------
 
+// Спільне для модулів у routes/.
+const deps = { db, config, slots, notify, views, pages, ctx, field, rateLimit, notFound, startSession, t, track, readCookie, cookieOptions, isEmail };
+require('./routes/trial')(app, deps);
+
 // Картки викладачів на головній: до кожної — акаунт (якщо є) і чи заповнено графік, щоб показати кнопку «Вільний час».
 function teacherCards() {
   const accounts = db.teachers.forChoice();
@@ -249,17 +276,6 @@ app.get('/', (req, res) => {
 });
 
 app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
-
-// «Пробний урок безкоштовно»: гість → реєстрація → сюди ж → сторінка запису на пробний.
-app.get('/trial', (req, res) => {
-  if (!req.user) return res.redirect(`/register?next=${encodeURIComponent('/trial?msg=registered')}`);
-  if (req.user.is_admin || req.user.is_teacher) return res.redirect(req.user.is_admin ? '/admin' : '/teacher');
-  const msg = req.query.msg === 'registered' ? '?msg=registered' : '';
-  const open = db.teachers.forChoice().filter((a) => Object.keys(db.schedule.get(a.id)).length > 0);
-  const mine = open.find((a) => a.id === req.user.teacher_id);
-  const only = mine || (open.length === 1 ? open[0] : null);
-  res.redirect(only ? `/schedule/${only.id}${msg}` : `/dashboard${msg}#trial-book`);
-});
 
 // Відгуки про конкретного викладача.
 app.get('/teachers/:id/reviews', (req, res) => {
@@ -1114,8 +1130,9 @@ admin.post('/requests/:id/delete', (req, res) => {
 });
 
 admin.post('/requests/:id/:status', (req, res) => {
-  if (!['done', 'new'].includes(req.params.status)) return notFound(req, res);
-  db.requests.setStatus(Number(req.params.id), req.params.status);
+  const status = req.params.status === 'done' ? 'contacted' : req.params.status;
+  if (!db.requests.STATUSES.includes(status)) return notFound(req, res);
+  db.requests.setStatus(Number(req.params.id), status);
   res.redirect((req.get('referer') || '').includes('/admin/requests') ? '/admin/requests' : '/admin');
 });
 

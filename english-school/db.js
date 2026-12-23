@@ -205,6 +205,19 @@ addColumn('orders', 'note', 'TEXT');
 // Ставка викладача за проведене заняття і за пробний урок (₴).
 addColumn('users', 'rate', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'trial_rate', 'INTEGER NOT NULL DEFAULT 0');
+// Заявки як воронка продажів: контакти ліда, вік учня, мета, обраний викладач, запис, UTM-мітки й статус.
+for (const [col, def] of [['phone', 'TEXT'], ['messenger', 'TEXT'], ['age', 'INTEGER'], ['goal', 'TEXT'], ['teacher_id', 'INTEGER'],
+  ['booking_id', 'INTEGER'], ['user_id', 'INTEGER'], ['subject', "TEXT NOT NULL DEFAULT 'english'"], ['utm_source', 'TEXT'], ['utm_medium', 'TEXT'],
+  ['utm_campaign', 'TEXT'], ['utm_content', 'TEXT'], ['utm_term', 'TEXT'], ['landing', 'TEXT'], ['manager_note', 'TEXT'], ['updated_at', 'TEXT'],
+  ['tracked', 'INTEGER NOT NULL DEFAULT 0'], ['pick_teacher', 'INTEGER NOT NULL DEFAULT 0']]) addColumn('requests', col, def);
+// Старий статус «опрацьовано» → «менеджер зв'язався».
+db.prepare("UPDATE requests SET status = 'contacted' WHERE status = 'done'").run();
+// Учень, записаний на пробний без реєстрації: вік і одноразовий код, щоб пізніше створити кабінет.
+addColumn('users', 'student_age', 'INTEGER');
+addColumn('users', 'claim_token', 'TEXT');
+addColumn('users', 'utm', 'TEXT');
+// Предмет заняття (english, math …) — для майбутніх напрямів.
+for (const table of ['bookings', 'orders', 'attendance']) addColumn(table, 'subject', "TEXT NOT NULL DEFAULT 'english'");
 db.exec(`
   CREATE TABLE IF NOT EXISTS phone_codes (
     user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -218,6 +231,42 @@ db.exec(`
   );
 `);
 
+
+// ---------- Предмети (англійська, математика …) ----------
+// Ціни англійської беруться з налаштувань (як і раніше); для інших предметів — з цієї таблиці.
+// teacher_pay / teacher_pay_trial — внутрішня оплата викладачу за заняття (клієнтам не показується).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS subjects (
+    slug              TEXT PRIMARY KEY,
+    name_uk           TEXT NOT NULL,
+    name_en           TEXT NOT NULL,
+    active            INTEGER NOT NULL DEFAULT 0,
+    position          INTEGER NOT NULL DEFAULT 0,
+    price_single      INTEGER,
+    pack_lessons      INTEGER,
+    pack_price        INTEGER,
+    teacher_pay       INTEGER,
+    teacher_pay_trial INTEGER,
+    intro_uk          TEXT,
+    intro_en          TEXT,
+    materials         TEXT,
+    created_at        TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS teacher_subjects (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject TEXT NOT NULL,
+    PRIMARY KEY (user_id, subject)
+  );
+`);
+db.prepare("INSERT OR IGNORE INTO subjects (slug, name_uk, name_en, active, position) VALUES ('english', 'Англійська мова', 'English', 1, 1)").run();
+// Математика — підготовлена, але прихована: адміністратор вмикає її в адмін-панелі.
+db.prepare(`INSERT OR IGNORE INTO subjects (slug, name_uk, name_en, active, position, price_single, pack_lessons, pack_price, teacher_pay, teacher_pay_trial)
+  VALUES ('math', 'Математика', 'Maths', 0, 2, 500, 8, 4000, 250, 0)`).run();
+
+// Профіль викладача на сайті: підтверджені дані, які вносить адміністратор (нічого не вигадуємо — порожні поля не показуються).
+for (const [col, def] of [['hidden', 'INTEGER NOT NULL DEFAULT 0'], ['english_level', 'TEXT'], ['level_proof', 'TEXT'], ['experience', 'TEXT'],
+  ['education', 'TEXT'], ['certificates', 'TEXT'], ['specialization', 'TEXT'], ['ages', 'TEXT'], ['method', 'TEXT'], ['video_url', 'TEXT'],
+  ['updated_at', 'TEXT']]) addColumn('teachers', col, def);
 
 // ---------- Пароли ----------
 
@@ -294,6 +343,38 @@ const users = {
     });
     if (teacherId && !(this.byId(id) || {}).teacher_id) this.assignTeacher(id, teacherId);
     return id;
+  },
+  // Учень, який записався на пробний без реєстрації: шукаємо за телефоном (останні 9 цифр), інакше створюємо акаунт без пароля
+  // (технічна пошта, випадковий пароль). claim_token дозволяє потім створити кабінет зі сторінки підтвердження.
+  byPhone(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length < 9) return null;
+    return db.prepare('SELECT * FROM users WHERE is_teacher = 0 AND is_admin = 0 ORDER BY id').all()
+      .find((u) => String(u.phone || '').replace(/\D/g, '').endsWith(digits.slice(-9))) || null;
+  },
+  lead({ name, phone, age, contactMethod, contactValue, source, utm }) {
+    const id = this.create({
+      name, phone, email: `trial-${crypto.randomBytes(6).toString('hex')}@inkwell.local`, password: crypto.randomBytes(18).toString('base64url'),
+      source: source || 'пробний без реєстрації', phoneVerified: false,
+    });
+    db.prepare('UPDATE users SET student_age = ?, contact_method = ?, contact_value = ?, utm = ?, claim_token = ? WHERE id = ?')
+      .run(age || null, contactMethod || null, contactValue || null, utm || null, crypto.randomBytes(24).toString('hex'), id);
+    return id;
+  },
+  ensureClaim(id) {
+    const token = crypto.randomBytes(24).toString('hex');
+    db.prepare('UPDATE users SET claim_token = ? WHERE id = ?').run(token, id);
+    return token;
+  },
+  byClaim(token) {
+    return /^[a-f0-9]{48}$/.test(String(token || '')) ? db.prepare('SELECT * FROM users WHERE claim_token = ?').get(token) : null;
+  },
+  isPlaceholder(user) {
+    return /@inkwell\.local$/.test(String(user && user.email));
+  },
+  // Створення кабінету з ліда: справжня пошта й пароль; код одноразовий.
+  claim(id, { email, password }) {
+    db.prepare('UPDATE users SET email = ?, password_hash = ?, claim_token = NULL WHERE id = ?').run(email.toLowerCase(), hashPassword(password), id);
   },
   setTeacherRole(id, isTeacher) {
     db.prepare('UPDATE users SET is_teacher = ? WHERE id = ?').run(isTeacher ? 1 : 0, id);
@@ -440,6 +521,7 @@ const orders = {
   markPaid(id) {
     const done = db.prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now') WHERE id = ? AND status = 'pending'").run(id).changes > 0;
     if (done && isPackage(this.byId(id))) db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(validUntilFrom(kyivDate()), id);
+    if (done) requests.advanceForUser(this.byId(id).user_id, 'bought');
     return done;
   },
   // Оплата напряму (готівкою / на картку), яку вносять вручну: одразу «оплачено».
@@ -448,6 +530,7 @@ const orders = {
     const product = format === 'individual' ? 'single' : `${format}_single`;
     const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, received_by, note)
       VALUES (?, ?, ?, ?, 'Оплачено напряму', ?, 'paid', datetime('now'), 1, ?, ?)`).run(userId, product, lessons, amount, format, receivedBy, note);
+    requests.advanceForUser(userId, 'bought');
     return Number(r.lastInsertRowid);
   },
   // Адміністратор змінює останній день абонемента (продовжити чи «заморозити»); нагадування надішлемо знову.
@@ -529,6 +612,7 @@ const lessons = {
   record({ studentId, teacherId = null, date, format = 'individual', kind = 'lesson', bookingId = null, orderId = null, note = null }) {
     db.prepare('INSERT INTO attendance (user_id, format, teacher_id, booking_id, lesson_date, kind, order_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(studentId, format, teacherId, bookingId, date || kyivDate(), kind, orderId, note);
+    if (kind === 'trial') requests.advanceForUser(studentId, 'trial_done');
   },
   // Скільки занять оплачено, проведено й лишилося (згорілі заняття абонементів не рахуються).
   // byFormat — те саме окремо для індивідуальних, парних і групових занять.
@@ -566,15 +650,43 @@ const lessons = {
 
 // ---------- Заявки на пробный урок ----------
 
+const REQUEST_STATUSES = ['new', 'contacted', 'trial_booked', 'trial_done', 'deciding', 'bought', 'refused'];
+const REQUEST_FIELDS = ['name', 'contact', 'message', 'source', 'status', 'phone', 'messenger', 'age', 'goal', 'teacher_id', 'booking_id', 'user_id', 'subject',
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'landing', 'pick_teacher'];
 const requests = {
-  create({ name, contact, message, source }) {
-    db.prepare('INSERT INTO requests (name, contact, message, source) VALUES (?, ?, ?, ?)').run(name, contact, message || null, source || null);
+  STATUSES: REQUEST_STATUSES,
+  create(data) {
+    const row = { status: 'new', ...data };
+    const cols = REQUEST_FIELDS.filter((k) => row[k] !== undefined && row[k] !== null && row[k] !== '');
+    const result = db.prepare(`INSERT INTO requests (${cols.join(', ')}, updated_at) VALUES (${cols.map(() => '?').join(', ')}, datetime('now'))`)
+      .run(...cols.map((k) => row[k]));
+    return Number(result.lastInsertRowid);
+  },
+  byId(id) {
+    return db.prepare('SELECT * FROM requests WHERE id = ?').get(id);
   },
   all() {
-    return db.prepare("SELECT * FROM requests ORDER BY (status = 'new') DESC, created_at DESC, id DESC").all();
+    return db.prepare(`SELECT r.*, t.name AS teacher_name, b.date AS booking_date, b.time AS booking_time, b.status AS booking_status
+      FROM requests r LEFT JOIN users t ON t.id = r.teacher_id LEFT JOIN bookings b ON b.id = r.booking_id
+      ORDER BY (r.status = 'new') DESC, r.created_at DESC, r.id DESC`).all();
   },
   setStatus(id, status) {
-    db.prepare('UPDATE requests SET status = ? WHERE id = ?').run(status === 'done' ? 'done' : 'new', id);
+    if (!REQUEST_STATUSES.includes(status)) return false;
+    return db.prepare("UPDATE requests SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id).changes > 0;
+  },
+  setNote(id, note) {
+    db.prepare("UPDATE requests SET manager_note = ?, updated_at = datetime('now') WHERE id = ?").run(note || null, id);
+  },
+  // Автоматичний перехід статусу за подіями (запис, проведений пробний, оплата) — лише вперед по воронці, «відмовився» не чіпаємо.
+  advanceForUser(userId, status) {
+    const order = REQUEST_STATUSES.indexOf(status);
+    for (const r of db.prepare('SELECT id, status FROM requests WHERE user_id = ?').all(userId)) {
+      if (r.status === 'refused') continue;
+      if (REQUEST_STATUSES.indexOf(r.status) < order) this.setStatus(r.id, status);
+    }
+  },
+  markTracked(id) {
+    return db.prepare('UPDATE requests SET tracked = 1 WHERE id = ? AND tracked = 0').run(id).changes > 0;
   },
   remove(id) {
     db.prepare('DELETE FROM requests WHERE id = ?').run(id);
@@ -611,7 +723,7 @@ const teachers = {
   // Викладачі, яких учень може обрати: акаунти з роллю «викладач» + фото й опис із картки на сайті.
   forChoice() {
     return db.prepare(`
-      SELECT u.id, COALESCE(t.name, u.name) AS name, t.photo, t.role, t.about
+      SELECT u.id, COALESCE(t.name, u.name) AS name, t.photo, t.role, t.about, t.id AS profile_id, COALESCE(t.hidden, 0) AS hidden
       FROM users u
       -- Картка, пов'язана з акаунтом, а якщо такої немає — картка з тим самим ім'ям.
       LEFT JOIN teachers t ON t.id = COALESCE(
@@ -628,6 +740,37 @@ const teachers = {
   remove(id) {
     db.prepare('UPDATE reviews SET teacher_id = NULL WHERE teacher_id = ?').run(id);
     db.prepare('DELETE FROM teachers WHERE id = ?').run(id);
+  },
+};
+
+const subjects = {
+  all() {
+    return db.prepare('SELECT * FROM subjects ORDER BY position, slug').all();
+  },
+  visible() {
+    return db.prepare('SELECT * FROM subjects WHERE active = 1 ORDER BY position, slug').all();
+  },
+  get(slug) {
+    return db.prepare('SELECT * FROM subjects WHERE slug = ?').get(String(slug || ''));
+  },
+  update(slug, f) {
+    db.prepare(`UPDATE subjects SET name_uk = ?, name_en = ?, active = ?, price_single = ?, pack_lessons = ?, pack_price = ?, teacher_pay = ?,
+      teacher_pay_trial = ?, intro_uk = ?, intro_en = ?, materials = ? WHERE slug = ?`)
+      .run(f.name_uk, f.name_en, f.active ? 1 : 0, f.price_single ?? null, f.pack_lessons ?? null, f.pack_price ?? null, f.teacher_pay ?? null,
+        f.teacher_pay_trial ?? null, f.intro_uk || null, f.intro_en || null, f.materials || null, slug);
+  },
+  // Предмети викладача; без жодного запису — англійська (усі наявні викладачі).
+  ofTeacher(userId) {
+    const rows = db.prepare('SELECT subject FROM teacher_subjects WHERE user_id = ?').all(userId).map((r) => r.subject);
+    return rows.length ? rows : ['english'];
+  },
+  teaches(userId, slug) {
+    return this.ofTeacher(userId).includes(slug);
+  },
+  setTeacherSubjects(userId, list) {
+    db.prepare('DELETE FROM teacher_subjects WHERE user_id = ?').run(userId);
+    const add = db.prepare('INSERT OR IGNORE INTO teacher_subjects (user_id, subject) VALUES (?, ?)');
+    for (const slug of list) if (this.get(slug)) add.run(userId, slug);
   },
 };
 
@@ -661,10 +804,10 @@ const BOOKING_JOIN = 'FROM bookings b JOIN users s ON s.id = b.student_id JOIN u
 
 const bookings = {
   // Повертає id запису або null, якщо цей час уже зайняли.
-  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null, format = 'individual', party = {} }) {
+  create({ teacherId, studentId, date, time, kind = 'lesson', contact = null, format = 'individual', party = {}, subject = 'english' }) {
     try {
-      return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(teacherId, studentId, date, time, kind, contact, format, party.people || 1, party.party_mode || null, party.party_names || null).lastInsertRowid);
+      return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(teacherId, studentId, date, time, kind, contact, format, party.people || 1, party.party_mode || null, party.party_names || null, subject || 'english').lastInsertRowid);
     } catch (err) {
       if (/UNIQUE/.test(err.message)) return null;
       throw err;
@@ -844,4 +987,4 @@ for (const o of db.prepare("SELECT * FROM orders WHERE status = 'paid' AND valid
   if (isPackage(o)) db.prepare('UPDATE orders SET valid_until = ? WHERE id = ?').run(validUntilFrom(kyivDate(o.paid_at || o.created_at)), o.id);
 }
 
-module.exports = { backup, backupsList, BACKUPS_DIR, isPackage, kyivDate, addDays, validUntilFrom, schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
+module.exports = { subjects, backup, backupsList, BACKUPS_DIR, isPackage, kyivDate, addDays, validUntilFrom, schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };

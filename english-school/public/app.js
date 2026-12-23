@@ -149,3 +149,57 @@ document.querySelectorAll('form[data-receipt]').forEach((form) => {
     if (file && name) name.textContent = `✓ ${file.name}`;
   });
 });
+
+// Запис на пробний урок: показуємо час обраного викладача, вкладки днів і підсумок перед підтвердженням.
+document.querySelectorAll('form[data-trial-form]').forEach((form) => {
+  form.classList.add('js');
+  const panels = [...form.querySelectorAll('.bk-panel')];
+  const summary = form.querySelector('[data-summary]');
+  const teacherName = (id) => {
+    const input = form.querySelector(`input[name=teacher][value="${id}"]`);
+    return input ? input.closest('label').querySelector('b').textContent : '';
+  };
+  const showPanel = () => {
+    const picked = form.querySelector('input[name=teacher]:checked');
+    const owner = picked ? picked.value : (panels[0] && panels[0].dataset.owner);
+    panels.forEach((p) => {
+      const on = p.dataset.owner === owner;
+      p.hidden = !on;
+      p.querySelectorAll('input').forEach((i) => { i.disabled = !on; if (!on) i.checked = false; });
+    });
+  };
+  const showDay = (panel, date) => {
+    panel.querySelectorAll('.bk-day').forEach((b) => b.classList.toggle('is-on', b.dataset.day === date));
+    panel.querySelectorAll('.bk-times').forEach((f) => { f.hidden = f.dataset.day !== date; });
+  };
+  panels.forEach((panel) => {
+    const first = panel.querySelector('.bk-day');
+    const checked = panel.querySelector('input[name=slot]:checked');
+    if (first) showDay(panel, checked ? checked.closest('.bk-times').dataset.day : first.dataset.day);
+    panel.addEventListener('click', (e) => {
+      const btn = e.target.closest('.bk-day');
+      if (btn) showDay(panel, btn.dataset.day);
+    });
+  });
+  const updateSummary = () => {
+    const slot = form.querySelector('input[name=slot]:checked');
+    if (!summary) return;
+    if (!slot) { summary.hidden = true; return; }
+    const [owner, date, time] = slot.value.split('|');
+    const day = new Date(`${date}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'en' ? 'en-GB' : 'uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const who = owner === 'any' ? (document.documentElement.lang === 'en' ? 'we’ll match a teacher' : 'підберемо викладача') : teacherName(owner);
+    summary.textContent = `${day}, ${time} · ${who}`;
+    summary.hidden = false;
+  };
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'teacher') { showPanel(); updateSummary(); document.getElementById('step-time')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (e.target.name === 'slot') { updateSummary(); document.getElementById('step-contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+  form.addEventListener('submit', (e) => {
+    if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
+    const btn = form.querySelector('.bk-submit');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+  });
+  showPanel();
+  updateSummary();
+});

@@ -233,7 +233,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=36">
+<link rel="stylesheet" href="/styles.css?v=37">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -286,7 +286,7 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=13" defer></script>
+<script src="/app.js?v=14" defer></script>
 </body>
 </html>`;
 }
@@ -2120,6 +2120,7 @@ function adminSchedule(ctx, { upcoming, teachers, counts, unmarked = [], student
 }
 
 module.exports = {
+  layout, adminLayout, h, icon, money, day, dateTime, dayLabel, contactLinks, analytics, MESSAGE_TYPES, ADMIN_SECTIONS, levelLabel,
   adminSubscriptions,
   orderName, formatParty, formatBadge,
   home, thanks, authPage, teacherReviews, advent, adventLive, forgot, dashboard, checkout, account, legalPage, notFound, adminOnly,
