@@ -25,6 +25,7 @@ const day = (value, lang) =>
 const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
 const MESSAGE_TYPES = {
+  'admin.backupMade': 'success',
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
   password_changed: 'success', paid: 'success', payment_pending: 'success', too_many: 'error', teacher_chosen: 'success',
   booked: 'success', booking_short: 'error', booking_paid: 'info', booked_trial: 'success', booked_trial_more: 'success', booked_pay: 'success', booked_trial_pay: 'success', booked_unpaid: 'info', booked_many: 'success', booked_partly: 'info', booking_too_many: 'error', order_cancelled: 'info', booking_cancelled: 'info', booking_taken: 'error', booking_no_lessons: 'error', booking_too_late: 'error',
@@ -1740,7 +1741,7 @@ function adminReviews(ctx, { reviews, teachers, counts }) {
   return adminLayout(ctx, 'reviews', { title: T('admin.reviews.title'), content, counts });
 }
 
-function adminSettings(ctx, { values, counts, notice, error }) {
+function adminSettings(ctx, { values, counts, notice, error, backups = [] }) {
   const { lang } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -1844,7 +1845,13 @@ function adminSettings(ctx, { values, counts, notice, error }) {
       <div class="settings-actions">
         <button class="btn btn-dark" type="submit">${T('admin.settings.save')}</button>
       </div>
-    </form>`;
+    </form>
+    <div class="panel" id="backups">
+      <h2 class="panel-title">Резервні копії бази</h2>
+      <p class="muted small">Копія створюється автоматично під час кожного оновлення сайту (до змін у базі) і щодня. Зберігаються останні 20. Щоб відновити: зупиніть сервіс у Railway, замініть файл <code>school.db</code> на Volume завантаженою копією (перейменувавши її на <code>school.db</code>) і запустіть сервіс знову.</p>
+      <form method="post" action="/admin/backups"><button class="btn btn-small btn-dark">Створити копію зараз</button></form>
+      ${backups.length ? `<ul class="backup-list">${backups.map((b) => `<li><a href="/admin/backups/${h(b.name)}" download>${h(b.name)}</a> <span class="muted small">${(b.size / 1024).toFixed(0)} КБ</span></li>`).join('')}</ul>` : '<p class="muted small">Копій ще немає.</p>'}
+    </div>`;
   return adminLayout(ctx, 'settings', { title: T('admin.settings.title'), content, counts, notice, error });
 }
 

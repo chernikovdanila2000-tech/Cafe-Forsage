@@ -1373,7 +1373,7 @@ const currentSettings = () => Object.fromEntries(SETTINGS_FIELDS.map((k) => [k, 
 
 const renderSettings = (req, res, { notice, error, values } = {}) => {
   res.status(error ? 400 : 200).send(views.adminSettings(ctx(req), {
-    values: values || currentSettings(), counts: adminCounts(), notice, error,
+    values: values || currentSettings(), counts: adminCounts(), notice, error, backups: db.backupsList(),
   }));
 };
 
@@ -1447,6 +1447,17 @@ admin.post('/telegram/test', async (req, res) => {
   renderSettings(req, res, { error: t(req.lang, 'admin.settings.tgFail', { error: 'chat' }) });
 });
 
+// ---------- Резервні копії бази ----------
+admin.post('/backups', (req, res) => {
+  try { db.backup('manual'); } catch (err) { return renderSettings(req, res, { error: `Не вдалося створити копію: ${err.message}` }); }
+  res.redirect('/admin/settings?msg=admin.backupMade#backups');
+});
+admin.get('/backups/:name', (req, res) => {
+  const name = String(req.params.name);
+  if (!/^school-[\w-]+\.db$/.test(name) || !db.backupsList().some((b) => b.name === name)) return notFound(req, res);
+  res.download(path.join(db.BACKUPS_DIR, name), name);
+});
+
 app.use('/admin', admin);
 
 app.use(notFound);
@@ -1465,6 +1476,8 @@ app.listen(config.port, '0.0.0.0', () => {
   const every = Number(process.env.REMIND_EVERY_MS) || 60 * 60 * 1000;
   setTimeout(remind, Math.min(5000, every)).unref();
   setInterval(remind, every).unref();
+  // Щоденна резервна копія бази (зберігаються останні BACKUP_KEEP копій).
+  setInterval(() => { try { db.backup('daily'); } catch (err) { console.error('Резервна копія:', err.message); } }, 24 * 60 * 60 * 1000).unref();
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') console.error(`\n  Порт ${config.port} уже зайнятий. Запустіть на іншому: PORT=8080 npm start\n`);
   else console.error(err);

@@ -24,7 +24,32 @@ const RECEIPTS_DIR = path.join(path.dirname(DB_PATH), 'receipts');
 fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
 // Чат прибрано: видаляємо файли, що лишилися від нього.
 fs.rmSync(path.join(path.dirname(DB_PATH), 'chat-files'), { recursive: true, force: true });
+const dbExisted = fs.existsSync(DB_PATH) && fs.statSync(DB_PATH).size > 0;
 const db = new DatabaseSync(DB_PATH);
+
+// ---------- Резервні копії ----------
+// Копії лежать поруч із базою (на тому ж постійному диску) у папці backups; зберігаємо останні BACKUP_KEEP.
+const BACKUPS_DIR = path.join(path.dirname(DB_PATH), 'backups');
+const BACKUP_KEEP = Number(process.env.BACKUP_KEEP) || 20;
+fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+// Цілісна копія працюючої бази (VACUUM INTO). Повертає шлях до файлу.
+function backup(reason = 'manual') {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const file = path.join(BACKUPS_DIR, `school-${stamp}-${String(reason).replace(/[^a-z0-9-]/gi, '')}.db`);
+  if (fs.existsSync(file)) fs.rmSync(file);
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  const old = fs.readdirSync(BACKUPS_DIR).filter((f) => /^school-.*\.db$/.test(f)).sort();
+  for (const f of old.slice(0, Math.max(old.length - BACKUP_KEEP, 0))) fs.rmSync(path.join(BACKUPS_DIR, f), { force: true });
+  return file;
+}
+function backupsList() {
+  return fs.readdirSync(BACKUPS_DIR).filter((f) => /^school-.*\.db$/.test(f)).sort().reverse()
+    .map((name) => ({ name, size: fs.statSync(path.join(BACKUPS_DIR, name)).size }));
+}
+// Перед будь-якими змінами схеми під час запуску — копія наявної бази.
+if (dbExisted && process.env.BACKUP_ON_START !== 'off') {
+  try { backup('start'); } catch (err) { console.error('Не вдалося зробити резервну копію:', err.message); }
+}
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -819,4 +844,4 @@ for (const o of db.prepare("SELECT * FROM orders WHERE status = 'paid' AND valid
   if (isPackage(o)) db.prepare('UPDATE orders SET valid_until = ? WHERE id = ?').run(validUntilFrom(kyivDate(o.paid_at || o.created_at)), o.id);
 }
 
-module.exports = { isPackage, kyivDate, addDays, validUntilFrom, schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
+module.exports = { backup, backupsList, BACKUPS_DIR, isPackage, kyivDate, addDays, validUntilFrom, schedule, bookings, phoneCodes, tgVerify, UPLOADS_DIR, RECEIPTS_DIR, storageWarning, onRailway, db, users, sessions, orders, lessons, requests, settings, teachers, reviews, ping, ensureAdmin };
