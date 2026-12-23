@@ -97,4 +97,182 @@ function adminTeacherEdit(ctx, { card = {}, accounts, subjects, teacherSubjects 
   return adminLayout(ctx, 'teachers', { title: isNew ? 'Новий викладач' : `Викладач: ${card.name}`, content, counts, error, notice });
 }
 
-module.exports = { del, adminTeachersList, adminTeacherEdit, money, dateTime, icon, config };
+
+// ---------- Відгуки ----------
+
+const REVIEW_KINDS = [
+  ['text', 'Текстовий відгук'], ['screenshot', 'Скриншот відгуку'], ['video', 'Відеовідгук'],
+  ['story', 'Історія прогресу (було / стало)'], ['photo', 'Фото з уроку'],
+];
+function adminReviewsPage(ctx, { reviews, teachers, counts, error }) {
+  const kindName = (k) => (REVIEW_KINDS.find(([x]) => x === k) || [, 'Текстовий відгук'])[1];
+  const content = `
+    <p class="admin-hint">Публікуйте лише справжні відгуки з дозволу авторів. Скриншоти — без телефонів і прізвищ (замажте перед завантаженням). Фото з уроків — тільки з письмовою згодою учня або батьків (для дітей — батьків).</p>
+    <div class="admin-cards">
+      ${reviews.map((r) => `
+        <div class="panel admin-card${r.status === 'pending' ? ' admin-card-pending' : ''}">
+          <p><span class="tag">${kindName(r.kind)}</span>${r.status === 'pending' ? ' <span class="tag tag-accent">Чекає перевірки</span>' : ''}${r.kind === 'photo' && !r.consent ? ' <span class="tag tag-accent">Немає згоди — не показується</span>' : ''}</p>
+          ${r.image ? `<img class="admin-review-img" src="${h(r.image)}" alt="" loading="lazy">` : ''}
+          ${r.video_url ? `<p class="small"><a href="${h(r.video_url)}" target="_blank" rel="noopener">▶ ${h(r.video_url)}</a></p>` : ''}
+          ${r.title ? `<p><b>${h(r.title)}</b></p>` : ''}
+          ${r.before_text || r.after_text ? `<p class="small">Було: ${h(r.before_text || '—')}<br>Стало: ${h(r.after_text || '—')}</p>` : ''}
+          ${r.text ? `<blockquote class="review-text">${h(r.text)}</blockquote>` : ''}
+          <p><b>— ${h(r.name)}</b>${r.user_email ? ` <span class="muted small">· ${h(r.user_email)}</span>` : ''}</p>
+          <p class="muted">${r.teacher_name ? `Викладач: ${h(r.teacher_name)}` : 'Про школу'}</p>
+          <div class="admin-card-actions">
+            ${r.status === 'pending' ? `<form method="post" action="/admin/reviews/${r.id}/publish"><button class="btn btn-small btn-dark">Опублікувати</button></form>` : ''}
+            ${del(`/admin/reviews/${r.id}/delete`)}
+          </div>
+        </div>`).join('')}
+      <div class="panel admin-card admin-card-new">
+        <h2 class="panel-title">Додати відгук</h2>
+        <form method="post" action="/admin/reviews" enctype="multipart/form-data" class="form" data-review-form>
+          <label>Тип<select name="kind">${REVIEW_KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+          <label>Ім’я автора <span class="optional">— як підписати: «Марія, 16 років» або «Мама Сашка»</span><input name="name" required maxlength="80"></label>
+          <label>Про кого<select name="teacher">${teachers.map((tc) => `<option value="${tc.id}">${h(tc.name)}</option>`).join('')}<option value="">Про школу</option></select></label>
+          <label data-kinds="story">Заголовок історії<input name="title" maxlength="120" placeholder="Від страху говорити до співбесіди англійською"></label>
+          <div class="form-2" data-kinds="story">
+            <label>Було<textarea name="before" rows="2" maxlength="400"></textarea></label>
+            <label>Стало<textarea name="after" rows="2" maxlength="400"></textarea></label>
+          </div>
+          <label data-kinds="video">Посилання на відео<input name="video_url" maxlength="300" placeholder="https://youtu.be/…"></label>
+          <label data-kinds="screenshot photo">Зображення <span class="optional">— JPG, PNG або WEBP до 3 МБ</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
+          <label data-kinds="photo" class="checkbox"><input type="checkbox" name="consent" value="1"> Маю письмову згоду учня (для дитини — батьків) на публікацію цього фото</label>
+          <label>Текст <span class="optional">— для фото й скриншоту: короткий підпис</span><textarea name="text" rows="4" maxlength="800"></textarea></label>
+          <button class="btn btn-dark">Додати</button>
+        </form>
+      </div>
+    </div>`;
+  return adminLayout(ctx, 'reviews', { title: 'Відгуки й матеріали довіри', content, counts, error });
+}
+
+// ---------- Заявки (воронка) ----------
+
+const LEAD_STATUS = {
+  new: 'Нова заявка', contacted: 'Менеджер зв’язався', trial_booked: 'Записано на пробне', trial_done: 'Пробне проведено',
+  deciding: 'Очікує рішення', bought: 'Придбав абонемент', refused: 'Відмовився',
+};
+const LEAD_PILL = { new: 'pill-pending', contacted: '', trial_booked: '', trial_done: '', deciding: 'pill-pending', bought: 'pill-paid', refused: 'pill-cancelled' };
+const leadSource = (r) => r.utm_source || r.source || '';
+const goalText = (g) => { try { return require('./pages').goalLabel(g, 'uk'); } catch { return g; } };
+
+function leadsTable(rows, { compact = false } = {}) {
+  if (!rows.length) return '<p class="muted">Заявок немає.</p>';
+  return `
+    <div class="table-wrap"><table class="table leads">
+      <thead><tr><th>Заявка</th><th>Контакт</th><th>Пробне</th>${compact ? '' : '<th>Джерело</th>'}<th>Статус</th>${compact ? '' : '<th>Нотатка менеджера</th>'}<th></th></tr></thead>
+      <tbody>
+      ${rows.map((r) => `
+        <tr class="${r.status === 'new' ? 'row-new' : ''}">
+          <td><b>${h(r.name)}</b>${r.age ? `<br><small>${h(String(r.age))} р.</small>` : ''}${r.goal ? `<br><small class="muted">${h(goalText(r.goal))}</small>` : ''}${r.subject && r.subject !== 'english' ? `<br><small class="tag">${h(r.subject)}</small>` : ''}<br><small class="muted">${dateTime(r.created_at, 'uk')}</small></td>
+          <td class="nowrap">${r.phone ? `<a href="tel:${h(r.phone)}">${h(r.phone)}</a>` : ''}${r.messenger ? `<br><small>${h(r.messenger)}</small>` : ''}${r.contact ? `<br><small>${h(r.contact)}</small>` : ''}</td>
+          <td>${r.booking_date ? `${h(r.booking_date)} ${h(r.booking_time || '')}<br><small class="muted">${r.teacher_name ? h(r.teacher_name) : 'викладач не обраний'}${r.booking_status === 'cancelled' ? ' · скасовано' : ''}</small>` : (r.pick_teacher ? '<small>просили підібрати</small>' : '<small class="muted">—</small>')}${r.message ? `<br><small class="muted">${h(r.message)}</small>` : ''}</td>
+          ${compact ? '' : `<td><small>${h(leadSource(r) || 'прямий')}${r.utm_campaign ? `<br>${h(r.utm_campaign)}` : ''}${r.utm_medium ? `<br><span class="muted">${h(r.utm_medium)}</span>` : ''}</small></td>`}
+          <td>
+            <form method="post" action="/admin/requests/${r.id}/status" class="inline-form">
+              <select name="status" onchange="this.form.submit()" aria-label="Статус">${Object.entries(LEAD_STATUS).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+              <noscript><button class="btn btn-small btn-ghost">OK</button></noscript>
+            </form>
+          </td>
+          ${compact ? '' : `<td><form method="post" action="/admin/requests/${r.id}/note" class="inline-form"><textarea name="note" rows="2" maxlength="500" aria-label="Нотатка">${h(r.manager_note || '')}</textarea><button class="btn btn-small btn-ghost">Зберегти</button></form></td>`}
+          <td>${del(`/admin/requests/${r.id}/delete`, '×', 'Видалити заявку?')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+function adminLeads(ctx, { rows, all, filter, sources, counts }) {
+  const byStatus = Object.fromEntries(Object.keys(LEAD_STATUS).map((k) => [k, all.filter((r) => r.status === k).length]));
+  const q = (extra) => { const p = new URLSearchParams(Object.entries({ ...filter, ...extra }).filter(([, v]) => v)); const x = p.toString(); return `/admin/requests${x ? `?${x}` : ''}`; };
+  const content = `
+    <p class="admin-hint">Заявки на пробний урок. Статус змінюється автоматично: запис → «Записано на пробне», проведений пробний → «Пробне проведено», підтверджена оплата → «Придбав абонемент». Решту менеджер ставить вручну.</p>
+    <nav class="filters filters-left">
+      <a class="chip-link" href="${q({ status: '' })}"${!filter.status ? ' aria-current="true"' : ''}>Усі · ${all.length}</a>
+      ${Object.entries(LEAD_STATUS).map(([k, v]) => `<a class="chip-link" href="${q({ status: k })}"${filter.status === k ? ' aria-current="true"' : ''}>${v} · ${byStatus[k]}</a>`).join('')}
+    </nav>
+    <form method="get" class="form filter-form">
+      <input type="hidden" name="status" value="${h(filter.status || '')}">
+      <label>З<input type="date" name="from" value="${h(filter.from || '')}"></label>
+      <label>По<input type="date" name="to" value="${h(filter.to || '')}"></label>
+      <label>Джерело<select name="source"><option value="">усі</option>${sources.map((x) => `<option${filter.source === x ? ' selected' : ''}>${h(x)}</option>`).join('')}</select></label>
+      <button class="btn btn-small btn-dark">Показати</button>
+    </form>
+    ${leadsTable(rows)}`;
+  return adminLayout(ctx, 'requests', { title: 'Заявки', content, counts });
+}
+
+// ---------- Маркетинг ----------
+
+// Простий стовпчиковий графік одного ряду (без другої осі); значення — у підказці й таблиці нижче.
+function barChart(series, key, { label, format = (v) => String(v) }) {
+  const max = Math.max(...series.map((x) => x[key]), 0);
+  if (!max) return `<p class="muted small">${label}: за період даних немає.</p>`;
+  return `
+    <figure class="chart">
+      <figcaption>${label} <small class="muted">· макс. ${format(max)}</small></figcaption>
+      <div class="chart-bars" role="img" aria-label="${h(label)}">
+        ${series.map((x) => `<span class="chart-bar" tabindex="0" style="--v:${(x[key] / max) * 100}%" data-tip="${h(`${x.day.slice(8, 10)}.${x.day.slice(5, 7)} — ${format(x[key])}`)}"><i></i></span>`).join('')}
+      </div>
+      <div class="chart-axis"><span>${series[0].day.slice(8, 10)}.${series[0].day.slice(5, 7)}</span><span>${series.at(-1).day.slice(8, 10)}.${series.at(-1).day.slice(5, 7)}</span></div>
+    </figure>`;
+}
+
+function adminMarketing(ctx, { r, filter, subjects, teachers, counts, error }) {
+  const m = (v) => money(v, 'uk');
+  const tile = (label, value, note = '') => `<div class="panel stat"><span>${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+  const content = `
+    <form method="get" class="form filter-form">
+      <label>З<input type="date" name="from" value="${filter.from}"></label>
+      <label>По<input type="date" name="to" value="${filter.to}"></label>
+      ${subjects.length > 1 ? `<label>Предмет<select name="subject"><option value="">усі</option>${subjects.map((s) => `<option value="${h(s.slug)}"${filter.subject === s.slug ? ' selected' : ''}>${h(s.name_uk)}</option>`).join('')}</select></label>` : ''}
+      <label>Викладач<select name="teacher"><option value="">усі</option>${teachers.map((tc) => `<option value="${tc.id}"${filter.teacher === tc.id ? ' selected' : ''}>${h(tc.name)}</option>`).join('')}</select></label>
+      <button class="btn btn-small btn-dark">Показати</button>
+    </form>
+    <div class="stat-row">
+      ${tile('Нові заявки', r.leads)}
+      ${tile('Записались на пробне', r.trialsBooked, `скасовано: ${r.cancelled}`)}
+      ${tile('Пробних проведено', r.trialsHeld, r.noShow ? `не прийшли: ${r.noShow}` : '')}
+      ${tile('Нові покупці', r.buyers, `оплат: ${r.payments}`)}
+    </div>
+    <div class="stat-row">
+      ${tile('Конверсія пробний → оплата', r.conversion === null ? '—' : `${r.conversion}%`, r.trialStudents ? `${r.converted} з ${r.trialStudents}` : 'немає проведених пробних')}
+      ${tile('Виручка', m(r.revenue))}
+      ${tile('Оплата викладачам', m(r.teacherPay), r.payMissing ? '<a href="/admin/subjects">задайте ставку в «Предмети й ціни»</a>' : 'за ставками предметів')}
+      ${tile('Витрати на рекламу', m(r.adSpend), r.cac === null ? 'CAC: —' : `CAC: ${m(r.cac)} на покупця`)}
+    </div>
+    <div class="panel balance ${r.balance < 0 ? 'is-negative' : ''}"><span>Залишок після витрат (виручка − оплата викладачам − реклама)</span><b>${m(r.balance)}</b></div>
+
+    <div class="charts">
+      ${barChart(r.series, 'leads', { label: 'Заявки по днях' })}
+      ${barChart(r.series, 'revenue', { label: 'Виручка по днях', format: m })}
+    </div>
+
+    <h2 class="dash-title">Джерела</h2>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Джерело (utm_source)</th><th>Заявки</th><th>Записались на пробне</th><th>Нові покупці</th><th>Виручка</th><th>Реклама</th><th>CAC</th></tr></thead>
+      <tbody>${r.bySource.map((x) => `<tr><td>${h(x.source)}</td><td>${x.leads}</td><td>${x.trials}</td><td>${x.buyers}</td><td>${m(x.revenue)}</td><td>${x.spend ? m(x.spend) : '—'}</td><td>${x.spend && x.buyers ? m(Math.round(x.spend / x.buyers)) : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">За період немає даних.</td></tr>'}</tbody>
+    </table></div>
+
+    <h2 class="dash-title">Витрати на рекламу</h2>
+    <p class="admin-hint">Вносьте суму з рекламного кабінету (Meta, Google, TikTok) за день або тиждень. Канал пишіть так само, як utm_source у посиланнях реклами (напр. facebook, instagram, google) — тоді CAC порахується по джерелу.</p>
+    <form method="post" action="/admin/marketing/spend" class="form filter-form">
+      <label>Дата<input type="date" name="date" value="${filter.to}" required></label>
+      <label>Канал<input name="channel" required maxlength="40" placeholder="facebook" list="channels"></label>
+      <datalist id="channels"><option>facebook</option><option>instagram</option><option>google</option><option>tiktok</option></datalist>
+      <label>Кампанія<input name="campaign" maxlength="80"></label>
+      <label>Сума, ₴<input name="amount" required inputmode="numeric" maxlength="8"></label>
+      <button class="btn btn-small btn-dark">Додати</button>
+    </form>
+    ${r.spendRows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Дата</th><th>Канал</th><th>Кампанія</th><th>Сума</th><th></th></tr></thead><tbody>
+      ${r.spendRows.map((x) => `<tr><td>${h(x.date)}</td><td>${h(x.channel)}</td><td>${h(x.campaign || '')}</td><td>${m(x.amount)}</td><td>${del(`/admin/marketing/spend/${x.id}/delete`, '×', 'Видалити витрату?')}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+
+    <details class="panel"><summary>Дані по днях (таблиця)</summary>
+      <div class="table-wrap"><table class="table"><thead><tr><th>День</th><th>Заявки</th><th>Виручка</th></tr></thead><tbody>
+        ${r.series.filter((x) => x.leads || x.revenue).map((x) => `<tr><td>${x.day}</td><td>${x.leads}</td><td>${m(x.revenue)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Порожньо</td></tr>'}
+      </tbody></table></div>
+    </details>`;
+  return adminLayout(ctx, 'marketing', { title: 'Маркетинг і фінанси', content, counts, error });
+}
+
+module.exports = { adminMarketing, LEAD_STATUS, leadSource, leadsTable, adminLeads, REVIEW_KINDS, adminReviewsPage, del, adminTeachersList, adminTeacherEdit, money, dateTime, icon, config };

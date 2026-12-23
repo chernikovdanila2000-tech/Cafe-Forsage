@@ -286,3 +286,13 @@ document.querySelectorAll('[data-progress-form]').forEach((form) => {
   form.addEventListener('change', sync);
   sync();
 });
+
+// Форма відгуку в адмінці: показуємо поля лише для обраного типу.
+document.querySelectorAll('[data-review-form]').forEach((form) => {
+  const sync = () => {
+    const kind = form.elements.kind.value;
+    form.querySelectorAll('[data-kinds]').forEach((el) => { el.hidden = !el.dataset.kinds.split(' ').includes(kind); });
+  };
+  form.elements.kind.addEventListener('change', sync);
+  sync();
+});

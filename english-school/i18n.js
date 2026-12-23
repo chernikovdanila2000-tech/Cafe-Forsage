@@ -7,6 +7,8 @@ const DEFAULT_LANG = 'uk';
 
 const dict = {
   uk: {
+    'admin.nav.subjects': 'Предмети й ціни',
+    'admin.nav.marketing': 'Маркетинг',
     'progress.parentAdded': 'Готово! Тепер ви бачите прогрес учня.',
     'progress.empty': 'Вкажіть назву або коментар.',
     'progress.badScore': 'Для тесту вкажіть бал і максимум (бал не більший за максимум).',
@@ -759,6 +761,8 @@ const dict = {
   },
 
   en: {
+    'admin.nav.subjects': 'Subjects & prices',
+    'admin.nav.marketing': 'Marketing',
     'progress.parentAdded': 'Done! You can now see the student’s progress.',
     'progress.empty': 'Enter a title or comment.',
     'progress.badScore': 'For a test enter the score and the maximum (score not above maximum).',

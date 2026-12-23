@@ -146,6 +146,15 @@ addColumn('reviews', 'teacher_id', 'INTEGER');
 // Відгуки, які учні пишуть самі, чекають перевірки адміністратором (status = 'pending').
 addColumn('reviews', 'user_id', 'INTEGER');
 addColumn('reviews', 'status', "TEXT NOT NULL DEFAULT 'published'");
+// Типи відгуків: text — текст, screenshot — скриншот листування, video — відео, story — історія прогресу (до / після),
+// photo — фото з уроку (лише з письмовою згодою учня або батьків: consent = 1).
+addColumn('reviews', 'kind', "TEXT NOT NULL DEFAULT 'text'");
+addColumn('reviews', 'image', 'TEXT');
+addColumn('reviews', 'video_url', 'TEXT');
+addColumn('reviews', 'title', 'TEXT');
+addColumn('reviews', 'before_text', 'TEXT');
+addColumn('reviews', 'after_text', 'TEXT');
+addColumn('reviews', 'consent', 'INTEGER NOT NULL DEFAULT 0');
 
 // Таблиці чату більше не потрібні.
 db.exec('DROP TABLE IF EXISTS chat_reads; DROP TABLE IF EXISTS messages;');
@@ -983,8 +992,13 @@ const reviews = {
   recentBy(userId) {
     return db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE user_id = ? AND created_at > datetime('now', '-1 day')").get(userId).n;
   },
-  create({ name, text, teacherId, userId = null, status = 'published' }) {
-    db.prepare('INSERT INTO reviews (name, text, teacher_id, user_id, status) VALUES (?, ?, ?, ?, ?)').run(name, text, teacherId || null, userId, status);
+  create({ name, text, teacherId, userId = null, status = 'published', kind = 'text', image = null, videoUrl = null, title = null, before = null, after = null, consent = 0 }) {
+    db.prepare(`INSERT INTO reviews (name, text, teacher_id, user_id, status, kind, image, video_url, title, before_text, after_text, consent)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(name, text || '', teacherId || null, userId, status, kind, image, videoUrl, title, before, after, consent ? 1 : 0);
+  },
+  get(id) {
+    return db.prepare('SELECT * FROM reviews WHERE id = ?').get(id);
   },
   publish(id) {
     db.prepare("UPDATE reviews SET status = 'published' WHERE id = ?").run(id);

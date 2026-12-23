@@ -277,7 +277,12 @@ function teacherCards(all = false) {
 }
 
 app.get('/', (req, res) => {
-  res.send(views.home(ctx(req), { teachers: teacherCards(), reviews: db.reviews.published() }));
+  const published = db.reviews.published();
+  res.send(views.home(ctx(req), {
+    teachers: teacherCards(),
+    reviews: published.filter((r) => r.kind !== 'photo'),
+    photos: published.filter((r) => r.kind === 'photo' && r.consent && r.image),
+  }));
 });
 
 app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
@@ -1160,7 +1165,32 @@ admin.get('/', (req, res) => {
 });
 
 admin.get('/requests', (req, res) => {
-  res.send(views.adminRequests(ctx(req), { requests: db.requests.all(), counts: adminCounts() }));
+  const all = db.requests.all();
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '');
+  const filter = {
+    status: db.requests.STATUSES.includes(req.query.status) ? req.query.status : '',
+    from: day(req.query.from), to: day(req.query.to), source: typeof req.query.source === 'string' ? req.query.source.slice(0, 80) : '',
+  };
+  const sources = [...new Set(all.map(adminPages.leadSource).filter(Boolean))].sort();
+  const rows = all.filter((r) => (!filter.status || r.status === filter.status)
+    && (!filter.from || r.created_at.slice(0, 10) >= filter.from) && (!filter.to || r.created_at.slice(0, 10) <= filter.to)
+    && (!filter.source || adminPages.leadSource(r) === filter.source));
+  res.send(adminPages.adminLeads(ctx(req), { rows, all, filter, sources, counts: adminCounts() }));
+});
+
+admin.post('/requests/:id(\\d+)/status', (req, res) => {
+  db.requests.setStatus(Number(req.params.id), String(req.body.status));
+  let back = '/admin';
+  try {
+    const ref = new URL(req.get('referer') || '', `${req.protocol}://${req.get('host')}`);
+    if (ref.host === req.get('host') && ref.pathname === '/admin/requests') back = ref.pathname + ref.search;
+  } catch { /* лишаємо /admin */ }
+  res.redirect(back);
+});
+
+admin.post('/requests/:id(\\d+)/note', (req, res) => {
+  db.requests.setNote(Number(req.params.id), field(req.body.note, 500));
+  res.redirect('/admin/requests?msg=admin.saved');
 });
 
 admin.post('/requests/:id/delete', (req, res) => {
@@ -1173,6 +1203,34 @@ admin.post('/requests/:id/:status', (req, res) => {
   if (!db.requests.STATUSES.includes(status)) return notFound(req, res);
   db.requests.setStatus(Number(req.params.id), status);
   res.redirect((req.get('referer') || '').includes('/admin/requests') ? '/admin/requests' : '/admin');
+});
+
+// ---------- Маркетинг і фінанси ----------
+const marketing = require('./marketing');
+admin.get('/marketing', (req, res) => {
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : '');
+  const today = db.kyivDate();
+  const filter = {
+    from: day(req.query.from) || `${today.slice(0, 7)}-01`,
+    to: day(req.query.to) || today,
+    subject: db.subjects.get(String(req.query.subject || '')) ? String(req.query.subject) : '',
+    teacher: Number(req.query.teacher) || 0,
+  };
+  if (filter.from > filter.to) [filter.from, filter.to] = [filter.to, filter.from];
+  res.send(adminPages.adminMarketing(ctx(req), {
+    r: marketing.report(filter), filter, subjects: db.subjects.all(), teachers: db.users.teachers(), counts: adminCounts(),
+  }));
+});
+admin.post('/marketing/spend', (req, res) => {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.date)) ? req.body.date : null;
+  const amount = Math.round(Number(String(req.body.amount || '').replace(/\s/g, '').replace(',', '.')));
+  const channel = field(req.body.channel, 40).toLowerCase();
+  if (date && channel && amount > 0 && amount < 10000000) marketing.spend.add({ date, channel, campaign: field(req.body.campaign, 80), amount });
+  res.redirect(`/admin/marketing?msg=admin.saved`);
+});
+admin.post('/marketing/spend/:id(\\d+)/delete', (req, res) => {
+  marketing.spend.remove(Number(req.params.id));
+  res.redirect('/admin/marketing?msg=admin.deleted');
 });
 
 admin.get('/orders', (req, res) => {
@@ -1448,16 +1506,43 @@ admin.post('/teachers/:id(\\d+)/delete', (req, res) => {
   res.redirect('/admin/teachers?msg=admin.deleted');
 });
 
-admin.get('/reviews', (req, res) => {
-  res.send(views.adminReviews(ctx(req), { reviews: db.reviews.all(), teachers: db.teachers.all(), counts: adminCounts() }));
-});
+const reviewUpload = multer({
+  storage: multer.diskStorage({
+    destination: db.UPLOADS_DIR,
+    filename: (req, file, cb) => cb(null, `r-${crypto.randomBytes(12).toString('hex')}${PHOTO_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 20 },
+  fileFilter: (req, file, cb) => cb(null, Boolean(PHOTO_TYPES[file.mimetype])),
+}).single('image');
+
+const renderReviews = (req, res, error) => res.status(error ? 400 : 200).send(adminPages.adminReviewsPage(ctx(req), { reviews: db.reviews.all(), teachers: db.teachers.all(), counts: adminCounts(), error }));
+admin.get('/reviews', (req, res) => renderReviews(req, res));
 
 admin.post('/reviews', (req, res) => {
-  const name = field(req.body.name, 80);
-  const text = field(req.body.text, 800);
-  const teacher = db.teachers.get(Number(req.body.teacher) || 0);
-  if (name && text) db.reviews.create({ name, text, teacherId: teacher ? teacher.id : null });
-  res.redirect('/admin/reviews?msg=admin.saved');
+  reviewUpload(req, res, (err) => {
+    const image = req.file ? `/uploads/${req.file.filename}` : null;
+    const fail = (msg) => { if (image) removePhoto(image); renderReviews(req, res, msg); };
+    if (err) return fail('Зображення: JPG, PNG або WEBP до 3 МБ.');
+    const kind = adminPages.REVIEW_KINDS.some(([k]) => k === req.body.kind) ? req.body.kind : 'text';
+    const name = field(req.body.name, 80);
+    const text = field(req.body.text, 800);
+    const videoUrl = field(req.body.video_url, 300);
+    const teacher = db.teachers.get(Number(req.body.teacher) || 0);
+    if (!name) return fail('Вкажіть ім’я автора.');
+    if (kind === 'text' && !text) return fail('Додайте текст відгуку.');
+    if ((kind === 'screenshot' || kind === 'photo') && !image) return fail('Додайте зображення.');
+    if (kind === 'photo' && req.body.consent !== '1') return fail('Фото з уроку можна публікувати лише з письмовою згодою учня або батьків.');
+    if (kind === 'video' && !pages.videoInfo(videoUrl)) return fail('Вкажіть посилання на відео (https://…).');
+    if (kind === 'story' && !(field(req.body.before, 400) || field(req.body.after, 400) || text)) return fail('Опишіть, як було і як стало.');
+    db.reviews.create({
+      name, text, teacherId: teacher ? teacher.id : null, kind, image: ['screenshot', 'photo'].includes(kind) ? image : null,
+      videoUrl: kind === 'video' ? videoUrl : null, title: kind === 'story' ? field(req.body.title, 120) || null : null,
+      before: kind === 'story' ? field(req.body.before, 400) || null : null, after: kind === 'story' ? field(req.body.after, 400) || null : null,
+      consent: kind === 'photo',
+    });
+    if (image && !['screenshot', 'photo'].includes(kind)) removePhoto(image);
+    res.redirect('/admin/reviews?msg=admin.saved');
+  });
 });
 
 admin.post('/reviews/:id/publish', (req, res) => {
@@ -1466,6 +1551,8 @@ admin.post('/reviews/:id/publish', (req, res) => {
 });
 
 admin.post('/reviews/:id/delete', (req, res) => {
+  const r = db.reviews.get(Number(req.params.id));
+  if (r && r.image) removePhoto(r.image);
   db.reviews.remove(Number(req.params.id));
   res.redirect('/admin/reviews?msg=admin.deleted');
 });

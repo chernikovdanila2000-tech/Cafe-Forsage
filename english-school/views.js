@@ -258,7 +258,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=43">
+<link rel="stylesheet" href="/styles.css?v=44">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">
@@ -314,14 +314,14 @@ ${body}
 </footer>
 ${consentBanner(lang, ctx.consent)}
 ${['page-app', 'page-booking', 'page-auth'].includes(bodyClass) ? '' : require('./pages').stickyCta(lang)}
-<script src="/app.js?v=19" defer></script>
+<script src="/app.js?v=20" defer></script>
 </body>
 </html>`;
 }
 
 // ---------- Головна ----------
 
-function home(ctx, { teachers, reviews }) {
+function home(ctx, { teachers, reviews, photos = [] }) {
   const { lang, user } = ctx;
   const P = require('./pages');
   const T = (key, vars) => t(lang, key, vars);
@@ -382,6 +382,15 @@ ${P.directionsBlock(lang)}
 </section>
 
 ${P.lessonsBlock(lang)}
+
+${photos.length ? `
+<section class="section" id="lesson-photos">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">${lang === 'en' ? 'From our lessons' : 'З наших уроків'}</p><h2>${lang === 'en' ? 'Lesson moments' : 'Моменти з уроків'}</h2>
+    <p class="muted small">${lang === 'en' ? 'Published with the consent of students or parents.' : 'Опубліковано зі згоди учнів або батьків.'}</p></div>
+    <div class="photo-grid">${photos.slice(0, 8).map((r) => P.reviewCard(r, lang)).join('')}</div>
+  </div>
+</section>` : ''}
 
 <section class="section" id="how">
   <div class="container">
@@ -485,11 +494,7 @@ ${reviews.length ? `
       <h2>${T('reviews.title')}</h2>
     </div>
     <div class="reviews">
-      ${reviews.map((r) => `
-        <figure class="review">
-          <blockquote>${h(r.text)}</blockquote>
-          <figcaption>— ${h(r.name)}${r.teacher_name ? `<span class="review-teacher">${h(T('teacherReviews.about', { name: r.teacher_name }))}</span>` : ''}</figcaption>
-        </figure>`).join('')}
+      ${reviews.filter((r) => r.kind !== 'photo').map((r) => P.reviewCard(r, lang)).join('')}
     </div>
   </div>
 </section>` : ''}
@@ -1435,7 +1440,7 @@ function notFound(ctx) {
 
 // ---------- Адмін-панель ----------
 
-const ADMIN_SECTIONS = ['overview', 'requests', 'students', 'schedule', 'orders', 'subscriptions', 'teachers', 'reviews', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'requests', 'marketing', 'students', 'schedule', 'orders', 'subscriptions', 'teachers', 'subjects', 'reviews', 'settings'];
 
 function adminLayout(ctx, active, { title, content, counts = {}, notice, error }) {
   const T = (key, vars) => t(ctx.lang, key, vars);
@@ -1466,30 +1471,8 @@ function contactCell(value) {
   return h(v);
 }
 
-function requestsTable(requests, lang) {
-  const T = (key) => t(lang, key);
-  if (!requests.length) return `<p class="muted">${T('admin.none')}</p>`;
-  return `
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>${T('admin.col.name')}</th><th>${T('admin.col.contact')}</th><th>${T('admin.col.message')}</th><th>${T('admin.col.source')}</th><th>${T('admin.col.date')}</th><th>${T('admin.col.status')}</th><th></th></tr></thead>
-        <tbody>
-          ${requests.map((r) => `
-          <tr class="${r.status === 'new' ? 'row-new' : ''}">
-            <td><b>${h(r.name)}</b></td>
-            <td>${contactCell(r.contact)}</td>
-            <td>${h(r.message || '—')}</td>
-            <td class="muted small">${h(r.source || '—')}</td>
-            <td class="nowrap">${dateTime(r.created_at, lang)}</td>
-            <td><span class="pill ${r.status === 'new' ? 'pill-pending' : 'pill-paid'}">${T(`admin.status.${r.status === 'new' ? 'new' : 'done'}`)}</span></td>
-            <td class="actions">
-              <form method="post" action="/admin/requests/${r.id}/${r.status === 'new' ? 'done' : 'new'}"><button class="btn btn-small ${r.status === 'new' ? 'btn-dark' : 'btn-ghost'}">${T(r.status === 'new' ? 'admin.markDone' : 'admin.markNew')}</button></form>
-              ${del(`/admin/requests/${r.id}/delete`, lang)}
-            </td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>`;
+function requestsTable(requests) {
+  return require('./admin-pages').leadsTable(requests, { compact: true });
 }
 
 function ordersTable(orders, lang) {

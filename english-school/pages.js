@@ -419,7 +419,7 @@ function teacherProfile(ctx, { card, reviews, slots: free, subjects = [] }) {
       ${card.method ? `<div class="panel"><h2 class="panel-title">${L(lang, 'Як я навчаю', 'How I teach')}</h2><p class="pre">${h(card.method)}</p></div>` : ''}
       <div class="panel" id="reviews">
         <h2 class="panel-title">${L(lang, 'Відгуки учнів', 'Student reviews')}${reviews.length ? ` <span class="count-badge">${reviews.length}</span>` : ''}</h2>
-        ${reviews.length ? reviews.slice(0, 6).map((r) => `<figure class="review review-inline">${r.image ? `<img src="${h(r.image)}" alt="${h(L(lang, 'Скриншот відгуку', 'Review screenshot'))}" loading="lazy">` : ''}${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}<figcaption>— ${h(r.name)}</figcaption></figure>`).join('')
+        ${reviews.length ? `<div class="reviews reviews-inline">${reviews.filter(showable).slice(0, 6).map((r) => reviewCard(r, lang)).join('')}</div>`
           : `<p class="muted">${L(lang, 'Відгуків поки немає — тут з’являться відгуки справжніх учнів.', 'No reviews yet — real student reviews will appear here.')}</p>`}
         <a class="btn btn-small btn-ghost" href="/teachers/${card.id}/reviews">${L(lang, 'Усі відгуки / залишити відгук', 'All reviews / write a review')}</a>
       </div>
@@ -516,7 +516,7 @@ ${reviews.length ? `
 <section class="section">
   <div class="container">
     <div class="section-head"><p class="eyebrow">${L(lang, 'Відгуки', 'Reviews')}</p><h2>${L(lang, 'Що кажуть учні', 'What students say')}</h2></div>
-    <div class="reviews">${reviews.slice(0, 6).map((r) => `<figure class="review">${r.image ? `<img src="${h(r.image)}" alt="" loading="lazy">` : ''}${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}<figcaption>— ${h(r.name)}</figcaption></figure>`).join('')}</div>
+    <div class="reviews">${reviews.filter(showable).slice(0, 6).map((r) => reviewCard(r, lang)).join('')}</div>
   </div>
 </section>` : ''}
 
@@ -538,6 +538,33 @@ ${reviews.length ? `
   return layout(ctx, { title: X(d.title), description: X(d.lead), body });
 }
 
+// ---------- Відгуки різних типів ----------
+
+function reviewCard(r, lang) {
+  const teacher = r.teacher_name ? `<span class="review-teacher">${h(t(lang, 'teacherReviews.about', { name: r.teacher_name }))}</span>` : '';
+  const who = `<figcaption>— ${h(r.name)}${teacher}</figcaption>`;
+  const kind = r.kind || 'text';
+  if (kind === 'video' && r.video_url) {
+    return `<figure class="review review-video">${videoBlock(r.video_url, lang, r.name)}${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}${who}</figure>`;
+  }
+  if (kind === 'screenshot' && r.image) {
+    return `<figure class="review review-shot"><a href="${h(r.image)}" target="_blank" rel="noopener"><img src="${h(r.image)}" alt="${h(L(lang, `Скриншот відгуку: ${r.name}`, `Review screenshot: ${r.name}`))}" loading="lazy"></a>${r.text ? `<p class="muted small">${h(r.text)}</p>` : ''}${who}</figure>`;
+  }
+  if (kind === 'story') {
+    return `<figure class="review review-story">
+      <p class="eyebrow">${L(lang, 'Історія прогресу', 'Progress story')}</p>
+      ${r.title ? `<h3>${h(r.title)}</h3>` : ''}
+      <div class="story-ba">${r.before_text ? `<div><span>${L(lang, 'Було', 'Before')}</span><p>${h(r.before_text)}</p></div>` : ''}${r.after_text ? `<div><span>${L(lang, 'Стало', 'After')}</span><p>${h(r.after_text)}</p></div>` : ''}</div>
+      ${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}${who}</figure>`;
+  }
+  if (kind === 'photo' && r.image && r.consent) {
+    return `<figure class="review review-photo"><img src="${h(r.image)}" alt="${h(r.text || L(lang, 'Фото з уроку', 'Lesson photo'))}" loading="lazy">${r.text ? `<p class="small">${h(r.text)}</p>` : ''}</figure>`;
+  }
+  return `<figure class="review">${r.image ? `<img src="${h(r.image)}" alt="" loading="lazy">` : ''}<blockquote>${h(r.text)}</blockquote>${who}</figure>`;
+}
+// Фото без підтвердженої згоди ніде не показуємо.
+const showable = (r) => r.kind !== 'photo' || (r.consent && r.image);
+
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { directionPage, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { reviewCard, showable, directionPage, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
