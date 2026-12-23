@@ -942,3 +942,66 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
   .done-details div { grid-template-columns: 1fr; gap: 2px; }
   .bk-form .form-2 { grid-template-columns: 1fr; }
 }
+
+/* ---------- Головна: ціни на першому екрані, переваги, уроки, напрями ---------- */
+.offer-card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 26px; box-shadow: var(--shadow); align-self: center; }
+.offer-top { font-size: .75rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--accent-dark); margin-bottom: 10px; }
+.offer-list { list-style: none; padding: 0; margin: 0 0 20px; }
+.offer-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 13px 0; border-top: 1px solid var(--line); }
+.offer-list li:first-child { border-top: 0; }
+.offer-list span { font-weight: 600; }
+.offer-list small { display: block; font-weight: 500; font-size: .8rem; color: var(--muted); }
+.offer-list b { font-family: var(--serif); font-size: 1.35rem; white-space: nowrap; }
+.offer-list li:first-child b { color: var(--success); }
+.offer-note { text-align: center; font-size: .8rem; color: var(--muted); margin: 10px 0 0; }
+.benefits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.benefit { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; transition: transform .25s, box-shadow .25s; }
+.benefit:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.benefit-num { font: 600 .8rem/1 var(--sans); color: var(--accent); letter-spacing: .1em; }
+.benefit h3 { margin: 12px 0 8px; font-size: 1.35rem; }
+.benefit p { color: var(--ink-soft); margin: 0; font-size: .95rem; }
+.lesson-layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: start; }
+.lesson-timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; position: relative; }
+.lesson-timeline li { display: grid; grid-template-columns: 72px 1fr; gap: 18px; padding: 18px 0; border-top: 1px solid var(--line); }
+.lesson-timeline li:first-child { border-top: 0; }
+.lt-min { font: 600 2rem/1 var(--serif); color: var(--accent-dark); display: flex; align-items: baseline; gap: 3px; }
+.lt-min small { font: 600 .75rem/1 var(--sans); color: var(--muted); }
+.lesson-timeline h3 { font-size: 1.25rem; margin-bottom: 4px; }
+.lesson-timeline p { margin: 0; color: var(--ink-soft); font-size: .95rem; }
+.includes h3 { font-size: 1.3rem; }
+.includes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.includes li { display: flex; gap: 10px; align-items: flex-start; font-size: .95rem; }
+.includes svg { color: var(--success); flex: none; margin-top: 3px; }
+.quiz { background: var(--ink); color: #fff; border: 0; }
+.quiz-label { font-size: .75rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--on-dark); }
+.quiz-q { border: 0; padding: 0; margin: 0 0 14px; }
+.quiz-q legend { font-weight: 600; margin-bottom: 8px; }
+.quiz-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.quiz-opt { font: 600 .9rem/1 var(--sans); padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; cursor: pointer; transition: background .15s; }
+.quiz-opt:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+.quiz-opt.is-ok { background: #3f7d5c; border-color: #3f7d5c; }
+.quiz-opt.is-bad { background: #a3433b; border-color: #a3433b; }
+.quiz-opt:disabled { cursor: default; }
+.quiz-result { margin: 6px 0 0; color: var(--on-dark); font-weight: 600; min-height: 1.5em; }
+.directions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.direction { display: flex; flex-direction: column; text-decoration: none; background: var(--accent-soft); border-radius: var(--radius); padding: 26px; transition: transform .25s, background .25s; }
+.direction:hover { transform: translateY(-3px); background: #e6ddf2; }
+.direction-age { font-size: .8rem; font-weight: 700; color: var(--accent-dark); }
+.direction h3 { margin: 10px 0 8px; }
+.direction p { color: var(--ink-soft); font-size: .95rem; flex: 1; }
+.direction-more { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; font-size: .9rem; }
+.sticky-cta { display: none; }
+@media (max-width: 980px) {
+  .benefits { grid-template-columns: repeat(2, 1fr); }
+  .directions { grid-template-columns: repeat(2, 1fr); }
+  .lesson-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .benefits, .directions { grid-template-columns: 1fr; }
+  .sticky-cta { display: block; position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 40; transition: transform .3s, opacity .3s; }
+  .sticky-cta .btn { box-shadow: 0 12px 30px -8px rgba(58, 40, 64, .6); padding: 16px 22px; }
+  .sticky-cta.is-hidden { transform: translateY(140%); opacity: 0; pointer-events: none; }
+  body.has-sticky-cta .site-footer { padding-bottom: 90px; }
+  .offer-card { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .benefit, .direction, .sticky-cta { transition: none; } }

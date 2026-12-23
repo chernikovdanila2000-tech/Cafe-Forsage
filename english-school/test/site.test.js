@@ -28,7 +28,7 @@ test('головна сторінка: ціни, тексти, мета-теги
   const { status, text } = await b.request('/');
   assert.equal(status, 200);
   const page = plain(text);
-  assert.match(page, /Англійська, яка залишається з вами/);
+  assert.match(page, /Англійська, яку ви нарешті зрозумієте та полюбите/);
   assert.match(page, /350 ₴/);
   assert.match(page, /2\s550 ₴/, 'абонемент 8 занять — 2 550 ₴');
   assert.match(page, /2\s800 ₴/, 'без абонемента 8 × 350 = 2 800 ₴');
@@ -37,11 +37,13 @@ test('головна сторінка: ціни, тексти, мета-теги
   assert.match(page, /Вигідно −250 ₴/);
   assert.match(page, /Шкільна програма/);
   // Заняття триває 55 хвилин, пробний урок — 30 і безкоштовно.
-  assert.match(page, /55 хвилин з викладачем — 350 ₴/);
+  assert.match(page, /Індивідуальне заняття 55 хв 350 ₴/);
   assert.match(page, /350 ₴ \/ 55 хв/);
   assert.match(page, /8 занять по 55 хв — 2 на тиждень/);
   assert.match(page, /Пробний урок 0 ₴ \/ 30 хв/);
-  assert.match(page, /Пробний урок — 30 хвилин безкоштовно/);
+  assert.match(page, /Пробний урок 30 хв · рівень і план Безкоштовно/);
+  assert.match(page, /У парі \/ у групі з людини за заняття 270 ₴ \/ 200 ₴/);
+  assert.match(page, /Як проходять наші уроки/);
   assert.doesNotMatch(page, /консультац/i);
   assert.doesNotMatch(page, /60 хв/);
   assert.match(plain((await b.request('/offer')).text), /тривалістю 55 хвилин/);
@@ -60,7 +62,7 @@ test('англійська версія', async () => {
   assert.equal(r.location, '/');
   const { text } = await b.request('/');
   assert.match(text, /<html lang="en">/);
-  assert.match(plain(text), /English that stays with you/);
+  assert.match(plain(text), /English you’ll finally understand and enjoy/);
 });
 
 test('службові адреси', async () => {

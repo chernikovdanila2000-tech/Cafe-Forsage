@@ -172,6 +172,143 @@ function trialDone(ctx, { lead, booking, teacher, token, canClaim, events = [], 
   return layout(ctx, { title: L(lang, 'Запис підтверджено', 'Booking confirmed'), body, bodyClass: 'page-booking', events, noindex: true });
 }
 
+
+// ---------- Блоки головної ----------
+
+// Картка праворуч на першому екрані: актуальні ціни, щоб рішення можна було ухвалити одразу.
+function heroOffer(lang) {
+  const single = config.singleOf('individual');
+  const month = config.packagesOf('individual').find((p) => p.base === 'monthly');
+  const row = (name, price, note) => `<li><span>${name}${note ? `<small>${note}</small>` : ''}</span><b>${price}</b></li>`;
+  return `
+    <aside class="offer-card" aria-label="${h(L(lang, 'Ціни', 'Prices'))}">
+      <p class="offer-top">${L(lang, 'Актуальні ціни', 'Current prices')}</p>
+      <ul class="offer-list">
+        ${row(L(lang, 'Пробний урок', 'Trial lesson'), L(lang, 'Безкоштовно', 'Free'), `${config.trialMinutes} ${t(lang, 'unit.min')} · ${L(lang, 'рівень і план', 'level & plan')}`)}
+        ${row(L(lang, 'Індивідуальне заняття', 'One-to-one lesson'), money(single.price, lang), `${config.lessonDuration} ${t(lang, 'unit.min')}`)}
+        ${row(L(lang, `Абонемент ${month.lessons} занять`, `${month.lessons}-lesson package`), money(month.price, lang), month.save ? L(lang, `економія ${money(month.save, lang)}`, `save ${money(month.save, lang)}`) : '')}
+        ${row(L(lang, 'У парі / у групі', 'Pair / group'), `${money(config.pairPrice, lang)} / ${money(config.groupPrice, lang)}`, L(lang, 'з людини за заняття', 'per person per lesson'))}
+      </ul>
+      <a class="btn btn-accent btn-block" href="/trial">${L(lang, 'Обрати час пробного уроку', 'Pick a trial time')} ${icon.arrow}</a>
+      <p class="offer-note">${L(lang, 'Без реєстрації · відповідь менеджера в месенджері', 'No sign-up · manager replies in your messenger')}</p>
+    </aside>`;
+}
+
+const BENEFITS = [
+  ['teacher', 'Викладачі з підтвердженим рівнем', 'Teachers with a confirmed level', 'Рівень англійської й досвід кожного викладача — у його профілі.', 'Each teacher’s English level and experience are in their profile.'],
+  ['match', 'Підбір викладача під вас', 'A teacher matched to you', 'Враховуємо вік, мету й характер учня. Не підійшов — замінимо.', 'We consider age, goal and personality. Not a fit? We’ll switch.'],
+  ['plan', 'Рівень і персональний план', 'Level and a personal plan', 'На пробному визначаємо рівень і складаємо план під вашу мету.', 'At the trial we assess your level and plan for your goal.'],
+  ['materials', 'Інтерактивні матеріали', 'Interactive materials', 'Ігри, квізи, аудіо й відео замість нудних вправ із підручника.', 'Games, quizzes, audio and video instead of dull textbook drills.'],
+  ['time', 'Зручний розклад', 'A convenient schedule', 'Обираєте час самі — вранці, вдень чи ввечері, онлайн з будь-якого міста.', 'You choose the time — morning, afternoon or evening, online from anywhere.'],
+  ['support', 'Підтримка менеджера', 'Manager support', 'Перенести урок, змінити викладача чи оплату — пишіть у месенджер.', 'Reschedule, switch teacher or sort payment — just message us.'],
+];
+function benefitsBlock(lang) {
+  return `
+<section class="section" id="benefits">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">${L(lang, 'Чому Inkwell', 'Why Inkwell')}</p>
+      <h2>${L(lang, 'Що ви отримуєте з першого уроку', 'What you get from the very first lesson')}</h2>
+    </div>
+    <div class="benefits">
+      ${BENEFITS.map(([, tu, te, du, de], i) => `<article class="benefit"><span class="benefit-num">0${i + 1}</span><h3>${L(lang, tu, te)}</h3><p>${L(lang, du, de)}</p></article>`).join('')}
+    </div>
+  </div>
+</section>`;
+}
+
+// «Як проходять наші уроки»: з чого складається заняття, що входить у вартість і приклад інтерактивного завдання.
+function lessonsBlock(lang) {
+  const plan = [
+    ['5', L(lang, 'Розминка', 'Warm-up'), L(lang, 'Коротка розмова англійською, повторення минулого уроку.', 'A short chat in English, review of the last lesson.')],
+    ['15', L(lang, 'Нова тема', 'New topic'), L(lang, 'Пояснення на прикладах, з картками, аудіо чи відео.', 'Explained with examples, flashcards, audio or video.')],
+    ['20', L(lang, 'Практика', 'Practice'), L(lang, 'Інтерактивні вправи й ігри — учень говорить більшу частину часу.', 'Interactive exercises and games — the student speaks most of the time.')],
+    ['10', L(lang, 'Розмова', 'Speaking'), L(lang, 'Використовуємо нові слова в живій розмові чи рольовій грі.', 'New words used in real conversation or role-play.')],
+    ['5', L(lang, 'Підсумок і домашнє', 'Wrap-up & homework'), L(lang, 'Що вивчили, коротке домашнє завдання й нотатка в прогресі.', 'What we learned, short homework and a note in the progress log.')],
+  ];
+  const includes = [
+    L(lang, `Заняття ${config.lessonDuration} хв наодинці з викладачем (або в парі / групі)`, `A ${config.lessonDuration}-min lesson one-to-one (or in a pair / group)`),
+    L(lang, 'Інтерактивні матеріали й домашні завдання з перевіркою', 'Interactive materials and checked homework'),
+    L(lang, 'Inkwell Progress: пройдені теми, результати тестів, коментарі викладача', 'Inkwell Progress: topics covered, test results, teacher comments'),
+    L(lang, 'Щомісячний звіт і рекомендації, що робити далі', 'A monthly report with next-step recommendations'),
+    L(lang, 'Перенесення уроку, якщо попередите за 24 години', 'Rescheduling with 24 hours’ notice'),
+    L(lang, 'Підтримка менеджера в месенджері', 'Manager support in your messenger'),
+  ];
+  return `
+<section class="section section-tint" id="lessons">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">${L(lang, 'Як проходять наші уроки', 'How our lessons work')}</p>
+      <h2>${L(lang, 'За що саме ви платите', 'What exactly you pay for')}</h2>
+      <p class="muted">${L(lang, `Звичайне заняття триває ${config.lessonDuration} хвилин у Zoom або Google Meet. Ось як воно побудоване.`, `A regular lesson is ${config.lessonDuration} minutes on Zoom or Google Meet. Here’s how it’s built.`)}</p>
+    </div>
+    <div class="lesson-layout">
+      <ol class="lesson-timeline">
+        ${plan.map(([min, title, text]) => `<li><span class="lt-min">${min}<small>${t(lang, 'unit.min')}</small></span><div><h3>${title}</h3><p>${text}</p></div></li>`).join('')}
+      </ol>
+      <div class="lesson-side">
+        <div class="panel includes">
+          <h3>${L(lang, 'У вартість входить', 'Included in the price')}</h3>
+          <ul>${includes.map((x) => `<li>${icon.check} ${x}</li>`).join('')}</ul>
+        </div>
+        ${quizDemo(lang)}
+      </div>
+    </div>
+  </div>
+</section>`;
+}
+
+// Приклад інтерактивного завдання з уроку — працює прямо на сторінці.
+function quizDemo(lang) {
+  const q = [
+    { text: 'She ___ to school every day.', options: ['go', 'goes', 'going'], ok: 1 },
+    { text: 'I have ___ apple.', options: ['a', 'an', 'the'], ok: 1 },
+    { text: 'We ___ football yesterday.', options: ['play', 'played', 'plays'], ok: 1 },
+  ];
+  return `
+        <div class="panel quiz" data-quiz>
+          <p class="quiz-label">${L(lang, 'Приклад завдання з уроку · спробуйте', 'Sample lesson task · try it')}</p>
+          ${q.map((item, i) => `
+          <fieldset class="quiz-q">
+            <legend>${i + 1}. ${h(item.text)}</legend>
+            <div class="quiz-opts">${item.options.map((o, j) => `<button type="button" class="quiz-opt" data-ok="${j === item.ok ? 1 : 0}">${h(o)}</button>`).join('')}</div>
+          </fieldset>`).join('')}
+          <p class="quiz-result" data-quiz-result aria-live="polite"></p>
+        </div>`;
+}
+
+const DIRECTIONS = [
+  ['kids', 'Для дітей', 'For kids', '5–10 років', 'Ages 5–10', 'Через гру, пісні й мультфільми — без зубріння.', 'Through games, songs and cartoons — no cramming.'],
+  ['teens', 'Для підлітків', 'For teens', '11–16 років', 'Ages 11–16', 'Шкільна програма, розмовна практика й упевненість.', 'School curriculum, speaking practice and confidence.'],
+  ['adults', 'Для дорослих', 'For adults', '17+', '17+', 'Розмовна, для роботи, подорожей і переїзду.', 'Speaking, for work, travel and relocation.'],
+  ['nmt', 'Підготовка до НМТ', 'NMT exam prep', '10–11 клас', 'Grades 10–11', 'Формат тесту, стратегії й регулярні пробні тести.', 'Test format, strategies and regular mock tests.'],
+];
+function directionsBlock(lang) {
+  return `
+<section class="section" id="directions">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">${L(lang, 'Напрями', 'Programmes')}</p>
+      <h2>${L(lang, 'Оберіть свій напрям', 'Choose your programme')}</h2>
+    </div>
+    <div class="directions">
+      ${DIRECTIONS.map(([slug, tu, te, au, ae, du, de]) => `
+      <a class="direction" href="/${slug}">
+        <span class="direction-age">${L(lang, au, ae)}</span>
+        <h3>${L(lang, tu, te)}</h3>
+        <p>${L(lang, du, de)}</p>
+        <span class="direction-more">${L(lang, 'Детальніше', 'Learn more')} ${icon.arrow}</span>
+      </a>`).join('')}
+    </div>
+  </div>
+</section>`;
+}
+
+// Кнопка запису внизу екрана на телефоні (ховається біля форми запису й на сторінках кабінету).
+function stickyCta(lang) {
+  return `<div class="sticky-cta" data-sticky-cta><a class="btn btn-dark btn-block" href="/trial">${L(lang, 'Безкоштовний пробний урок', 'Free trial lesson')} ${icon.arrow}</a></div>`;
+}
+
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };

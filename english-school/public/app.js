@@ -203,3 +203,38 @@ document.querySelectorAll('form[data-trial-form]').forEach((form) => {
   showPanel();
   updateSummary();
 });
+
+// Приклад завдання з уроку: відповідь підсвічується, наприкінці — результат.
+document.querySelectorAll('[data-quiz]').forEach((quiz) => {
+  const total = quiz.querySelectorAll('.quiz-q').length;
+  const result = quiz.querySelector('[data-quiz-result]');
+  const en = document.documentElement.lang === 'en';
+  quiz.addEventListener('click', (e) => {
+    const btn = e.target.closest('.quiz-opt');
+    if (!btn) return;
+    const q = btn.closest('.quiz-q');
+    if (q.dataset.done) return;
+    q.dataset.done = btn.dataset.ok;
+    q.querySelectorAll('.quiz-opt').forEach((b) => { b.disabled = true; if (b.dataset.ok === '1') b.classList.add('is-ok'); });
+    if (btn.dataset.ok !== '1') btn.classList.add('is-bad');
+    const done = quiz.querySelectorAll('.quiz-q[data-done]');
+    if (done.length === total) {
+      const right = [...done].filter((x) => x.dataset.done === '1').length;
+      result.textContent = en ? `${right} of ${total} correct! On the trial lesson we’ll find your exact level.` : `${right} з ${total} правильно! На пробному уроці визначимо ваш точний рівень.`;
+    }
+  });
+});
+
+// Кнопка запису внизу екрана: ховаємо, коли видно блок запису або підвал.
+(() => {
+  const bar = document.querySelector('[data-sticky-cta]');
+  if (!bar || !('IntersectionObserver' in window)) return;
+  const targets = [document.getElementById('trial'), document.querySelector('.site-footer'), document.querySelector('.hero-actions')].filter(Boolean);
+  const seen = new Set();
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((en) => (en.isIntersecting ? seen.add(en.target) : seen.delete(en.target)));
+    bar.classList.toggle('is-hidden', seen.size > 0);
+  });
+  targets.forEach((x) => io.observe(x));
+  document.body.classList.add('has-sticky-cta');
+})();

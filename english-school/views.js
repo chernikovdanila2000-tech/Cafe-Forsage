@@ -233,7 +233,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=37">
+<link rel="stylesheet" href="/styles.css?v=38">
 ${analytics(events)}
 </head>
 <body class="${h(bodyClass)}">
@@ -249,9 +249,9 @@ ${analytics(events)}
       <button class="nav-toggle" aria-label="${h(T('nav.menu'))}" aria-expanded="false"><span></span><span></span></button>
     </div>
     <nav class="nav">
-      <a href="${anchor('goals')}">${T('nav.goals')}</a>
       <a href="${anchor('pricing')}">${T('nav.pricing')}</a>
-      ${hasTeachers ? `<a href="${anchor('teachers')}">${T('nav.teachers')}</a>` : ''}
+      ${hasTeachers ? `<a href="/teachers">${T('nav.teachers')}</a>` : ''}
+      <a href="${anchor('lessons')}">${lang === 'en' ? 'Lessons' : 'Як навчаємо'}</a>
       ${hasReviews ? `<a href="${anchor('reviews')}">${T('nav.reviews')}</a>` : ''}
       <a href="${anchor('faq')}">${T('nav.faq')}</a>
       ${adventLive() ? `<a href="/advent">${T('nav.advent')}</a>` : ''}
@@ -286,7 +286,8 @@ ${body}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
-<script src="/app.js?v=14" defer></script>
+${['page-app', 'page-booking', 'page-auth'].includes(bodyClass) ? '' : require('./pages').stickyCta(lang)}
+<script src="/app.js?v=15" defer></script>
 </body>
 </html>`;
 }
@@ -295,6 +296,7 @@ ${body}
 
 function home(ctx, { teachers, reviews }) {
   const { lang, user } = ctx;
+  const P = require('./pages');
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
   const price = money(single.price, lang);
@@ -310,37 +312,18 @@ function home(ctx, { teachers, reviews }) {
       <p class="eyebrow">${T('hero.eyebrow')}</p>
       <h1>${T('hero.title')}</h1>
       <p class="lead">${T('hero.lead')}</p>
-      <p class="hero-price">${icon.clock} ${T('hero.price', { price: `<b>${price}</b>` })}</p>
       <div class="hero-actions">
-        ${user
+        ${user && !user.is_admin && !user.is_teacher
           ? `<a class="btn btn-dark" href="/dashboard">${T('hero.cabinet')} ${icon.arrow}</a>`
-          : `<a class="btn btn-dark" href="#trial">${T('hero.cta')} ${icon.arrow}</a>`}
-        <a class="btn btn-ghost" href="#pricing">${T('hero.pricing')}</a>
+          : `<a class="btn btn-dark" href="/trial">${T('hero.cta')} ${icon.arrow}</a>`}
+        <a class="btn btn-ghost" href="${teachers.length ? '/teachers' : '#pricing'}">${T(teachers.length ? 'hero.teachers' : 'hero.pricing')}</a>
       </div>
       <ul class="hero-points">
         <li>${icon.check} ${T('hero.point1')}</li>
-        <li>${icon.check} ${T('hero.point2', { n: monthly.lessons, pkg: money(monthly.price, lang) })}</li>
         <li>${icon.check} ${T('hero.point3')}</li>
       </ul>
     </div>
-    <div class="hero-card" aria-hidden="true">
-      <div class="hc-top">
-        <span class="hc-badge">${T('hero.card.badge')}</span>
-        <span class="hc-time">${icon.clock} ${config.lessonDuration} ${T('unit.min')}</span>
-      </div>
-      <p class="hc-title">${T('hero.card.when')}</p>
-      <div class="hc-teacher">
-        <span class="hc-avatar">${icon.user}</span>
-        <span><b>${T('hero.card.teacher')}</b><small>${T('hero.card.online')}</small></span>
-      </div>
-      <div class="hc-progress"><span style="width:62.5%"></span></div>
-      <p class="hc-caption">${T('hero.card.subscription')}</p>
-      <div class="hc-word">
-        <span class="hc-label">${T('hero.card.word')}</span>
-        <span class="hc-en">serendipity</span>
-        <span class="hc-ru">${T('hero.card.translation')}</span>
-      </div>
-    </div>
+    ${P.heroOffer(lang)}
   </div>
 </section>
 
@@ -352,6 +335,10 @@ function home(ctx, { teachers, reviews }) {
     <div><b>${money(monthly.price, lang)}</b><span>${T('stats.discount', { n: monthly.lessons })}</span></div>
   </div>
 </section>
+
+${P.benefitsBlock(lang)}
+
+${P.directionsBlock(lang)}
 
 <section class="section" id="goals">
   <div class="container">
@@ -367,22 +354,7 @@ function home(ctx, { teachers, reviews }) {
   </div>
 </section>
 
-<section class="section section-tint" id="format">
-  <div class="container">
-    <div class="section-head">
-      <p class="eyebrow">${T('format.eyebrow')}</p>
-      <h2>${T('format.title')}</h2>
-    </div>
-    <div class="format-grid">
-      ${[1, 2, 3, 4].map((n) => `
-        <article class="format-item">
-          <span class="format-num">0${n}</span>
-          <h3>${T(`format.f${n}.title`)}</h3>
-          <p>${T(`format.f${n}.text`)}</p>
-        </article>`).join('')}
-    </div>
-  </div>
-</section>
+${P.lessonsBlock(lang)}
 
 <section class="section" id="how">
   <div class="container">

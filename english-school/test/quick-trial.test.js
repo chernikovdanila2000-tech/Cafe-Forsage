@@ -9,19 +9,19 @@ const site = startSite();
 before(() => site.ready);
 after(() => site.stop());
 
-test('гість бачить інструкцію: реєстрація → зручний час → контакт; форми заявки немає', async () => {
+test('гість бачить кроки запису без реєстрації; форми заявки немає', async () => {
   const guest = makeBrowser(site.base);
   const home = (await guest.request('/')).text;
   assert.doesNotMatch(home, /action="\/request"/);
   assert.doesNotMatch(home, /id="quick-trial"/);
   const text = plain(home);
   assert.match(text, /Як записатися на пробний урок/);
-  assert.match(text, /Зареєструйтеся на сайті/);
-  assert.match(text, /Оберіть зручний для вас вільний час/);
-  assert.match(text, /Залиште свій контакт/);
-  assert.match(text, /Заявку залишати не потрібно/);
-  assert.match(home, /href="\/trial"[^>]*>Зареєструватися й обрати час/);
-  assert.match(home, /class="btn btn-dark" href="#trial"/, 'кнопка в шапці веде до інструкції');
+  assert.match(text, /Оберіть викладача або попросіть підібрати/);
+  assert.match(text, /Оберіть зручні дату й час/);
+  assert.match(text, /Залиште ім’я й телефон/);
+  assert.match(text, /Без реєстрації та пароля/);
+  assert.match(home, /href="\/trial"[^>]*>Записатися на безкоштовний урок/);
+  assert.match(home, /data-sticky-cta/, 'на телефоні — кнопка запису внизу екрана');
 });
 
 test('учень у кабінеті бачить кнопку «Обрати час»', async () => {
