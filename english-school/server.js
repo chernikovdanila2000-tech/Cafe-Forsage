@@ -262,6 +262,7 @@ app.get('/lang/:code', (req, res) => {
 // Спільне для модулів у routes/.
 const deps = { db, config, slots, notify, views, pages, ctx, field, rateLimit, notFound, startSession, t, track, readCookie, cookieOptions, isEmail };
 require('./routes/trial')(app, deps);
+require('./routes/progress')(app, { ...deps, requireUser });
 
 // Картки викладачів на головній: до кожної — акаунт (якщо є) і чи заповнено графік, щоб показати кнопку «Вільний час».
 function teacherCards(all = false) {

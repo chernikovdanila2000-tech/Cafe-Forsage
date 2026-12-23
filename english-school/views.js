@@ -25,6 +25,7 @@ const day = (value, lang) =>
 const LEVEL_CODES = ['unknown', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
 const MESSAGE_TYPES = {
+  'progress.badScore': 'error', 'progress.empty': 'error', 'progress.parentAdded': 'success',
   'admin.teacherHidden': 'info', 'admin.photoError': 'error',
   'admin.backupMade': 'success',
   registered: 'success', loggedout: 'info', login_required: 'info', profile_saved: 'success',
@@ -227,7 +228,7 @@ function layout(ctx, { title, description: pageDescription, body, bodyClass = ''
   const T = (key, vars) => t(lang, key, vars);
   const name = config.schoolName;
   const flashType = MESSAGE_TYPES[msg];
-  const flashText = flashType && (/^(admin|teacher)\./.test(msg) ? T(msg) : T(`msg.${msg}`));
+  const flashText = flashType && (/^(admin|teacher|progress)\./.test(msg) ? T(msg) : T(`msg.${msg}`));
   const pageTitle = title ? `${title} — ${name}` : `${name} — ${T('meta.title')}`;
   const description = pageDescription || T('meta.description', { price: money(config.lessonPrice, lang) });
   const base = config.siteUrl || origin;
@@ -257,7 +258,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=42">
+<link rel="stylesheet" href="/styles.css?v=43">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">
@@ -313,7 +314,7 @@ ${body}
 </footer>
 ${consentBanner(lang, ctx.consent)}
 ${['page-app', 'page-booking', 'page-auth'].includes(bodyClass) ? '' : require('./pages').stickyCta(lang)}
-<script src="/app.js?v=18" defer></script>
+<script src="/app.js?v=19" defer></script>
 </body>
 </html>`;
 }
@@ -719,6 +720,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
         <p class="eyebrow">${T('dash.eyebrow')}</p>
         <h1>${h(T('dash.hello', { name: user.name.split(' ')[0] }))}</h1>
         <p class="muted">${T('dash.level')}: ${h(levelLabel(user.level, lang))} · <a href="/account">${T('dash.settings')}</a></p>
+        <p><a class="btn btn-small btn-accent" href="/progress/me">Inkwell Progress — ${lang === 'en' ? 'my progress' : 'мій прогрес'} ${icon.arrow}</a></p>
       </div>
       <form method="post" action="/logout"><button class="btn btn-ghost btn-small" type="submit">${T('dash.logout')}</button></form>
     </div>
@@ -1633,6 +1635,7 @@ function adminStudents(ctx, { users, teachers, counts, notice }) {
             <td class="actions">
               ${left > 0 ? `<form method="post" action="/admin/users/${u.id}/held"><button class="btn btn-small btn-dark">${T('admin.markHeld')}</button></form>` : ''}
               ${u.lessons_held > 0 ? `<form method="post" action="/admin/users/${u.id}/undo"><button class="btn btn-small btn-ghost" title="${h(T('admin.undo'))}" aria-label="${h(T('admin.undo'))}">↶</button></form>` : ''}
+              ${u.is_admin || u.is_teacher ? '' : `<a class="btn btn-small btn-ghost" href="/progress/s/${u.id}">Прогрес</a>`}
               ${u.is_admin ? '' : `<form method="post" action="/admin/users/${u.id}/role"><input type="hidden" name="teacher" value="${u.is_teacher ? '0' : '1'}"><button class="btn btn-small btn-ghost">${T(u.is_teacher ? 'admin.unmakeTeacher' : 'admin.makeTeacher')}</button></form>`}
               ${u.is_admin ? '' : `<form method="post" action="/admin/users/${u.id}/reset" data-confirm="${h(T('admin.confirmReset'))}"><button class="btn btn-small btn-ghost">${T('admin.resetPassword')}</button></form>`}
             </td>
@@ -1857,6 +1860,7 @@ function studentsList(students, lang) {
           <div class="student-stat"><span class="muted small">${T('teacher.lessonsLeft')}</span><b>${Math.max(s.lessons_left, 0)}</b></div>
           <div class="student-actions">
             ${s.phone ? `<a class="btn btn-small btn-ghost" href="tel:${h(s.phone.replace(/[^+\d]/g, ''))}">${icon.phone} ${h(s.phone)}</a>` : ''}
+            <a class="btn btn-small btn-ghost" href="/progress/s/${s.id}">Прогрес</a>
             ${s.lessons_left > 0 ? `<form method="post" action="/teacher/students/${s.id}/held"><button class="btn btn-small btn-dark">${T('teacher.markHeld')}</button></form>` : ''}
           </div>
         </div>`).join('')}

@@ -276,3 +276,13 @@ document.querySelectorAll('[data-video]').forEach((box) => {
     }
   });
 })();
+
+// Форма прогресу: поля балу показуємо лише для тесту.
+document.querySelectorAll('[data-progress-form]').forEach((form) => {
+  const sync = () => {
+    const kind = form.querySelector('input[name="kind"]:checked')?.value;
+    form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== kind; });
+  };
+  form.addEventListener('change', sync);
+  sync();
+});

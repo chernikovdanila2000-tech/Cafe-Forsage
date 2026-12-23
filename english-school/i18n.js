@@ -7,6 +7,9 @@ const DEFAULT_LANG = 'uk';
 
 const dict = {
   uk: {
+    'progress.parentAdded': 'Готово! Тепер ви бачите прогрес учня.',
+    'progress.empty': 'Вкажіть назву або коментар.',
+    'progress.badScore': 'Для тесту вкажіть бал і максимум (бал не більший за максимум).',
     'admin.settings.metaTestCodeHint': 'Лише на час перевірки в Events Manager → «Тестові події». Після перевірки очистіть поле',
     'admin.settings.metaTestCode': 'Код тестових подій Meta',
     'admin.settings.metaCapiToken': 'Токен Meta Conversions API',
@@ -756,6 +759,9 @@ const dict = {
   },
 
   en: {
+    'progress.parentAdded': 'Done! You can now see the student’s progress.',
+    'progress.empty': 'Enter a title or comment.',
+    'progress.badScore': 'For a test enter the score and the maximum (score not above maximum).',
     'hero.teachers': 'Meet our teachers',
     'meta.title': 'one-to-one English lessons online',
     'meta.description': 'One-to-one online English lessons with a teacher for kids and adults. Any goal, one price: {price} for {min} minutes. Free trial lesson.',
