@@ -130,7 +130,7 @@ function trackUtm(req, res) {
     fresh.landing = req.path.slice(0, 80);
     res.cookie(UTM_COOKIE, JSON.stringify(fresh), cookieOptions(30 * DAY));
     // Ідентифікатор кліку Meta: _fbc (формат fb.1.<час>.<fbclid>) — для зіставлення конверсій після згоди.
-    if (req.query.fbclid) res.cookie('_fbc', `fb.1.${Date.now()}.${String(req.query.fbclid).slice(0, 200)}`, cookieOptions(90 * DAY, false));
+    if (req.query.fbclid && readCookie(req, 'consent') === 'all') res.cookie('_fbc', `fb.1.${Date.now()}.${String(req.query.fbclid).slice(0, 200)}`, cookieOptions(90 * DAY, false));
     return fresh;
   }
   return readUtm(req);
@@ -156,7 +156,8 @@ function ctx(req) {
     msg: typeof req.query.msg === 'string' ? req.query.msg : '',
     origin: `${req.protocol}://${req.get('host')}`,
     path: req.path,
-    hasTeachers: db.teachers.all().length > 0,
+    hasTeachers: db.teachers.all().some((x) => !x.hidden),
+    consent: ['all', 'necessary'].includes(readCookie(req, 'consent')) ? readCookie(req, 'consent') : '',
     hasReviews: db.reviews.published().length > 0,
   };
 }
@@ -550,7 +551,11 @@ app.get('/forgot', (req, res) => res.send(views.forgot(ctx(req))));
 
 app.get('/dashboard', requireUser, (req, res) => {
   if (req.user.is_teacher && !req.query.msg) return res.redirect('/teacher');
+  // Підтверджені оплати → подія Purchase (піксель + Conversions API з тим самим event_id, один раз).
+  const purchases = req.user.is_admin ? [] : db.orders.untracked(req.user.id).filter((o) => db.orders.markTracked(o.id));
+  purchases.forEach((o) => track.purchase(req, { orderId: o.id, phone: req.user.phone, value: o.amount }));
   res.send(views.dashboard(ctx(req), {
+    purchases,
     balance: db.lessons.balance(req.user.id),
     orders: db.orders.forUser(req.user.id),
     teacher: req.user.teacher_id ? db.teachers.forChoice().find((x) => x.id === req.user.teacher_id) || db.users.byId(req.user.teacher_id) : null,
@@ -1458,7 +1463,7 @@ admin.post('/reviews/:id/delete', (req, res) => {
 const SETTINGS_FIELDS = Object.keys(config.EDITABLE).filter((k) => k !== 'tgChatId');
 
 // Значення, що зараз діють (з адмінки або зі змінних Railway).
-const currentSettings = () => Object.fromEntries(SETTINGS_FIELDS.map((k) => [k, config.get(k)]));
+const currentSettings = () => Object.fromEntries(SETTINGS_FIELDS.filter((k) => k !== 'metaCapiToken').map((k) => [k, config.get(k)]));
 
 const renderSettings = (req, res, { notice, error, values } = {}) => {
   res.status(error ? 400 : 200).send(views.adminSettings(ctx(req), {
@@ -1487,6 +1492,8 @@ const SETTINGS_RULES = {
   adsLead: (v) => !v || ADS_SEND_TO.test(v),
   tgBotToken: (v) => !v || /^\d{5,15}:[\w-]{20,}$/.test(v),
   smsToken: (v) => !v || /^\S{10,200}$/.test(v),
+  metaCapiToken: (v) => !v || /^[\w-]{20,600}$/.test(v),
+  metaTestCode: (v) => !v || /^[A-Z0-9]{3,20}$/i.test(v),
   smsSender: (v) => !v || /^[A-Za-z0-9 ._-]{2,11}$/.test(v),
 };
 
@@ -1495,6 +1502,8 @@ admin.get('/settings', (req, res) => renderSettings(req, res));
 admin.post('/settings', (req, res) => {
   const values = Object.fromEntries(SETTINGS_FIELDS.map((k) => [k, field(req.body[k], 600)]));
   values.siteUrl = values.siteUrl.replace(/\/+$/, '');
+  // Секретний токен Meta не показуємо у формі: порожнє поле — залишаємо збережений.
+  values.metaCapiToken = req.body.metaCapiTokenClear ? '' : (values.metaCapiToken || config.get('metaCapiToken'));
   for (const [key, valid] of Object.entries(SETTINGS_RULES)) {
     if (!valid(values[key])) {
       return renderSettings(req, res, { values, error: t(req.lang, 'admin.settings.invalid', { field: t(req.lang, `admin.settings.${key}`) }) });

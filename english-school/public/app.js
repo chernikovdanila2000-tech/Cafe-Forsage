@@ -250,3 +250,29 @@ document.querySelectorAll('[data-video]').forEach((box) => {
     box.append(frame);
   });
 });
+
+// Згода на cookie: «Прийняти все» вмикає Google (Consent Mode) і Meta Pixel; «Лише необхідні» — нічого стороннього.
+(() => {
+  const box = document.querySelector('[data-consent]');
+  const set = (value) => {
+    document.cookie = `consent=${value}; path=/; max-age=${180 * 86400}; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+    if (value === 'all') {
+      if (window.gtag) gtag('consent', 'update', { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted' });
+      if (window.inkPixel) window.inkPixel();
+    } else if (window.gtag) {
+      gtag('consent', 'update', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' });
+    }
+    if (box) box.hidden = true;
+  };
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-consent-set]');
+    if (btn) set(btn.dataset.consentSet);
+    if (e.target.closest('[data-consent-open]') && box) box.hidden = false;
+    // Натискання «Записатися» — окрема подія для реклами й аналітики.
+    const link = e.target.closest('[data-track]');
+    if (link) {
+      if (window.gtag) gtag('event', link.dataset.track);
+      if (window.fbq) fbq('trackCustom', 'BookClick');
+    }
+  });
+})();

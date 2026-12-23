@@ -152,9 +152,10 @@ const contactLinks = (cls = 'contact-links') => {
 
 // ---------- Аналітика (Meta Pixel і Google Analytics) ----------
 
-const GA_EVENTS = { Lead: 'generate_lead', CompleteRegistration: 'sign_up', InitiateCheckout: 'begin_checkout', Purchase: 'purchase' };
+const GA_EVENTS = { Lead: 'generate_lead', CompleteRegistration: 'sign_up', InitiateCheckout: 'begin_checkout', Purchase: 'purchase', ViewContent: 'view_teacher' };
 
-function analytics(events = []) {
+// Які теги налаштовано (порожньо — банер згоди не потрібен).
+function trackingIds() {
   const pixel = /^\d{6,20}$/.test(config.metaPixelId) ? config.metaPixelId : '';
   const ga = /^G-[A-Z0-9]{4,20}$/i.test(config.gaId) ? config.gaId : '';
   // Тег Google (Google Ads): GTM-… вантажиться через gtm.js, AW-/GT-/G- — через gtag/js.
@@ -163,29 +164,51 @@ function analytics(events = []) {
   const sendTo = (v) => (/^AW-\d{6,15}\/[\w-]{4,40}$/.test(v) ? v : '');
   const adsTo = { Purchase: sendTo(config.adsPurchase), Lead: sendTo(config.adsLead) };
   const aw = Object.values(adsTo).filter(Boolean).map((v) => v.split('/')[0]);
-  if (!pixel && !ga && !tag && !aw.length) return '';
+  return { pixel, ga, tag, adsTo, aw, any: Boolean(pixel || ga || tag || aw.length) };
+}
+
+// Аналітика зі згодою: Google Consent Mode v2 (до згоди — без cookie й рекламних ідентифікаторів),
+// Meta Pixel вантажиться лише після «Прийняти все». Події мають event_id — для зведення з Conversions API.
+function analytics(events = [], consent = '') {
+  const { pixel, ga, tag, adsTo, aw, any } = trackingIds();
+  if (!any) return '';
+  const granted = consent === 'all';
   const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
-  let out = '';
+  const state = granted ? 'granted' : 'denied';
+  let out = `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('consent','default',${json({ ad_storage: state, ad_user_data: state, ad_personalization: state, analytics_storage: state, wait_for_update: 500 })});gtag('set','ads_data_redaction',${granted ? 'false' : 'true'});</script>\n`;
   const ids = [...new Set([tag, ga, ...aw].filter(Boolean))];
   if (ids.length) {
     out += ids.map((id) => (/^GTM-/i.test(id)
       ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${id}"></script>`
       : `<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`)).join('\n');
     out += `
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());${
+<script>${/^GTM-/i.test(tag) ? "dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});" : ''}gtag('js',new Date());${
   ids.filter((id) => !/^GTM-/i.test(id)).map((id) => `gtag('config',${json(id)});`).join('')
 }${
-  events.map((e) => `gtag('event',${json(GA_EVENTS[e.name] || e.name)},${json(e.value ? { value: e.value, currency: 'UAH' } : {})});`).join('')
+  events.map((e) => `gtag('event',${json(GA_EVENTS[e.name] || e.name)},${json({ ...(e.value ? { value: e.value, currency: 'UAH' } : {}), ...(e.transaction ? { transaction_id: String(e.transaction) } : {}) })});`).join('')
 }${
-  events.filter((e) => adsTo[e.name]).map((e) => `gtag('event','conversion',${json({ send_to: adsTo[e.name], ...(e.value ? { value: e.value, currency: 'UAH' } : {}), ...(e.id ? { transaction_id: String(e.id) } : {}) })});`).join('')
+  events.filter((e) => adsTo[e.name]).map((e) => `gtag('event','conversion',${json({ send_to: adsTo[e.name], ...(e.value ? { value: e.value, currency: 'UAH' } : {}), ...(e.transaction ? { transaction_id: String(e.transaction) } : {}) })});`).join('')
 }</script>`;
   }
   if (pixel) {
-    out += `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${json(pixel)});fbq('track','PageView');${
-  events.map((e) => `fbq('track',${json(e.name)}${e.value ? `,${json({ value: e.value, currency: 'UAH' })}` : ''});`).join('')
-}</script>`;
+    const track = events.map((e) => `fbq('track',${json(e.name)},${json(e.value ? { value: e.value, currency: 'UAH' } : {})}${e.id ? `,${json({ eventID: String(e.id) })}` : ''});`).join('');
+    out += `<script>window.inkPixel=function(){if(window.fbq)return;!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${json(pixel)});fbq('track','PageView');${track}};${granted ? 'inkPixel();' : ''}</script>`;
   }
   return out;
+}
+
+// Банер згоди на cookie (показуємо, лише якщо на сайті є рекламні/аналітичні теги).
+function consentBanner(lang, consent) {
+  if (!trackingIds().any) return '';
+  const L2 = (uk, en) => (lang === 'en' ? en : uk);
+  return `
+<div class="consent" data-consent${consent ? ' hidden' : ''} role="dialog" aria-live="polite" aria-label="${h(L2('Налаштування cookie', 'Cookie settings'))}">
+  <p>${L2('Ми використовуємо необхідні cookie для роботи сайту, а з вашої згоди — аналітичні й рекламні (Google, Meta), щоб розуміти, яка реклама працює. Ваші ім’я, вік і пошту рекламним сервісам не передаємо.', 'We use essential cookies to run the site and, with your consent, analytics and advertising cookies (Google, Meta) to see which ads work. We never pass your name, age or email to ad platforms.')} <a href="/privacy">${L2('Докладніше', 'Learn more')}</a></p>
+  <div class="consent-actions">
+    <button type="button" class="btn btn-small btn-ghost" data-consent-set="necessary">${L2('Лише необхідні', 'Essential only')}</button>
+    <button type="button" class="btn btn-small btn-dark" data-consent-set="all">${L2('Прийняти все', 'Accept all')}</button>
+  </div>
+</div>`;
 }
 
 // ---------- Каркас сторінки ----------
@@ -234,8 +257,8 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=40">
-${analytics(events)}
+<link rel="stylesheet" href="/styles.css?v=41">
+${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">
 <a class="skip-link" href="#main">${lang === 'uk' ? 'Перейти до вмісту' : 'Skip to content'}</a>
@@ -282,13 +305,15 @@ ${body}
       <a href="/dashboard">${T('nav.cabinet')}</a>
       <a href="/offer">${T('footer.offer')}</a>
       <a href="/privacy">${T('footer.privacy')}</a>
+      ${trackingIds().any ? `<button type="button" class="link-button" data-consent-open>${lang === 'en' ? 'Cookie settings' : 'Налаштування cookie'}</button>` : ''}
     </div>
     ${contactLinks('footer-contacts')}
   </div>
   <div class="container footer-bottom">© ${new Date().getFullYear()} ${h(name)}. ${T('footer.rights')}</div>
 </footer>
+${consentBanner(lang, ctx.consent)}
 ${['page-app', 'page-booking', 'page-auth'].includes(bodyClass) ? '' : require('./pages').stickyCta(lang)}
-<script src="/app.js?v=17" defer></script>
+<script src="/app.js?v=18" defer></script>
 </body>
 </html>`;
 }
@@ -516,7 +541,7 @@ function thanks(ctx) {
     <p class="auth-switch"><a href="/">${T('thanks.home')}</a></p>
   </div>
 </section>`;
-  return layout(ctx, { title: T('thanks.title'), body, bodyClass: 'page-auth', events: [{ name: 'Lead' }], noindex: true });
+  return layout(ctx, { title: T('thanks.title'), body, bodyClass: 'page-auth', noindex: true });
 }
 
 // ---------- Вхід і реєстрація ----------
@@ -674,7 +699,7 @@ function payRequest(upcoming, lang) {
       </div>`;
 }
 
-function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [] }) {
+function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = [], canBook = 0, canByFormat = {}, maxPick = 0, unpaidCount = 0, trial = false, trialBooked = null, hasSchedule = false, freeSlots = [], purchases = [] }) {
   const { lang, user, msg } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const { single, monthly } = config.products;
@@ -684,10 +709,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
   const events = [];
   if (msg === 'registered') events.push({ name: 'CompleteRegistration' });
   if (['booked_trial', 'booked_trial_more'].includes(msg)) events.push({ name: 'Lead' });
-  if (msg === 'paid' || msg === 'payment_pending') {
-    const last = orders[0];
-    events.push({ name: 'Purchase', value: last ? last.amount : single.price, id: last ? last.id : null });
-  }
+  purchases.forEach((o) => events.push({ name: 'Purchase', value: o.amount, id: `order-${o.id}`, transaction: o.id }));
 
   const body = `
 <section class="dash">
@@ -1766,6 +1788,13 @@ function adminSettings(ctx, { values, counts, notice, error, backups = [] }) {
             ${field('metaPixelId', { hint: 'admin.settings.metaPixelIdHint', placeholder: '123456789012345' })}
             ${field('gaId', { hint: 'admin.settings.gaIdHint', placeholder: 'G-XXXXXXXXXX' })}
             ${field('googleTagId', { hint: 'admin.settings.googleTagIdHint', placeholder: 'GTM-XXXXXXX' })}
+          </div>
+          <div class="form-2">
+            <label>Meta Conversions API — токен доступу <span class="optional">— Events Manager → Налаштування → Conversions API → «Створити маркер доступу». Зберігається лише на сервері й тут не показується</span>
+              <input type="password" name="metaCapiToken" autocomplete="off" maxlength="600" placeholder="${config.get('metaCapiToken') ? '•••••• збережено — залиште порожнім, щоб не змінювати' : 'EAAB…'}">
+              ${config.get('metaCapiToken') ? '<span class="checkbox"><input type="checkbox" name="metaCapiTokenClear" value="1"> видалити токен</span>' : ''}
+            </label>
+            ${field('metaTestCode', { hint: 'admin.settings.metaTestCodeHint', placeholder: 'TEST12345' })}
           </div>
           <div class="form-2">
             ${field('adventPrice', { hint: 'admin.settings.adventPriceHint', placeholder: '99' })}

@@ -131,6 +131,11 @@ function addColumn(table, column, definition) {
   if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 addColumn('users', 'source', 'TEXT');
+// Покупка для реклами: подія Purchase надсилається один раз, після підтвердження оплати. Старі оплати не надсилаємо.
+if (!db.prepare('PRAGMA table_info(orders)').all().some((c) => c.name === 'tracked')) {
+  db.exec('ALTER TABLE orders ADD COLUMN tracked INTEGER NOT NULL DEFAULT 0');
+  db.exec("UPDATE orders SET tracked = 1 WHERE status = 'paid'");
+}
 addColumn('requests', 'source', 'TEXT');
 addColumn('requests', 'status', "TEXT NOT NULL DEFAULT 'new'");
 addColumn('users', 'is_teacher', 'INTEGER NOT NULL DEFAULT 0');
@@ -467,6 +472,13 @@ function validUntilFrom(startDate) {
 // ---------- Замовлення (разове заняття або абонемент) ----------
 
 const orders = {
+  // Оплачені, але ще не передані в аналітику замовлення учня (за останні 30 днів).
+  untracked(userId) {
+    return db.prepare("SELECT * FROM orders WHERE user_id = ? AND status = 'paid' AND tracked = 0 AND created_at >= datetime('now', '-30 days') ORDER BY id").all(userId);
+  },
+  markTracked(id) {
+    return db.prepare('UPDATE orders SET tracked = 1 WHERE id = ? AND tracked = 0').run(id).changes > 0;
+  },
   // party: { people, mode, names } — для парних і групових занять; сума = ціна з людини × кількість людей.
   create(userId, product, contact = null, party = {}, qty = 1) {
     const format = product.format || 'individual';

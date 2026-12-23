@@ -7,6 +7,9 @@ const DEFAULT_LANG = 'uk';
 
 const dict = {
   uk: {
+    'admin.settings.metaTestCodeHint': 'Лише на час перевірки в Events Manager → «Тестові події». Після перевірки очистіть поле',
+    'admin.settings.metaTestCode': 'Код тестових подій Meta',
+    'admin.settings.metaCapiToken': 'Токен Meta Conversions API',
     'admin.photoError': 'Фото не завантажено: JPG, PNG або WEBP до 3 МБ.',
     'admin.teacherHidden': 'З викладачем пов’язані учні або історія занять, тому профіль не видалено, а приховано. Усі дані збережено.',
     'hero.teachers': 'Познайомитися з викладачами',
@@ -729,7 +732,7 @@ const dict = {
     'admin.settings.siteUrl': 'Адреса сайту',
     'admin.settings.siteUrlHint': 'Наприклад: https://inkwell.academy',
     'admin.settings.metaPixelId': 'Meta Pixel ID',
-    'admin.settings.metaPixelIdHint': 'Число з Meta Events Manager. Сайт сам надсилає події Lead, CompleteRegistration, InitiateCheckout і Purchase',
+    'admin.settings.metaPixelIdHint': 'Число з Meta Events Manager. Піксель вмикається лише після згоди відвідувача на cookie. Події: PageView, ViewContent (профіль викладача), BookClick, InitiateCheckout (почав запис), Lead (успішний запис на пробний), Purchase (підтверджена оплата)',
     'admin.settings.gaId': 'Google Analytics (Measurement ID)',
     'admin.settings.gaIdHint': 'Наприклад: G-XXXXXXXXXX',
     'admin.settings.googleTagId': 'Тег Google Ads (Google tag)',

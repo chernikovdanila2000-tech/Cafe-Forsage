@@ -13,12 +13,17 @@ function startSite(env = {}) {
   const telegram = { messages: [], sent: [], updates: [{ update_id: 1, message: { chat: { id: 4242 }, from: { id: 4242 }, text: '/start' } }], nextId: 2 };
   telegram.push = (message) => telegram.updates.push({ update_id: telegram.nextId++, message });
   const sms = { messages: [] }; // фальшивий TurboSMS на тому ж сервері
+  const meta = []; // фальшивий Meta Conversions API
   const tgServer = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       const data = body ? JSON.parse(body) : {};
       res.setHeader('Content-Type', 'application/json');
+      if (/^\/meta\/\d+\/events/.test(req.url)) {
+        meta.push({ url: req.url, ...data });
+        return res.end(JSON.stringify({ events_received: 1 }));
+      }
       if (req.url === '/message/send.json') {
         sms.messages.push({ to: data.recipients[0], text: data.sms.text, auth: req.headers.authorization });
         return res.end(JSON.stringify({ response_code: 800, response_status: 'SUCCESS_MESSAGE_ACCEPTED', response_result: [{ phone: data.recipients[0], response_code: 0 }] }));
@@ -50,6 +55,7 @@ function startSite(env = {}) {
         DB_PATH: path.join(dir, 'school.db'),
         TELEGRAM_API_URL: `http://127.0.0.1:${tgServer.address().port}`,
         SMS_API_URL: `http://127.0.0.1:${tgServer.address().port}`,
+        META_CAPI_URL: `http://127.0.0.1:${tgServer.address().port}/meta`,
         RAILWAY_PROJECT_ID: '',
         RAILWAY_ENVIRONMENT_NAME: '',
         RAILWAY_VOLUME_MOUNT_PATH: '',
@@ -73,7 +79,7 @@ function startSite(env = {}) {
   })();
 
   return {
-    base, dir, telegram, sms, ready,
+    base, dir, telegram, sms, meta, ready,
     log: () => log,
     stop() {
       server?.kill();

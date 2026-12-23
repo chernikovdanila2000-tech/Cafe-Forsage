@@ -197,14 +197,24 @@ test('адмін: налаштування, перевірка полів, ці�
   assert.match(page, /500 ₴/);
   assert.match(page, /4\s000 ₴/, 'без абонемента 8 × 500');
   assert.match(page, /Економія 1\s450 ₴/, 'абонемент 2 550 ₴ замість 4 000 ₴');
-  assert.match(home.text, /fbq\('init',"123456789012345"\)/);
+  assert.match(home.text, /fbq\('init',"123456789012345"\)/, 'код пікселя є, але запускається лише після згоди');
   assert.match(home.text, /googletagmanager\.com\/gtag\/js\?id=G-TEST1234/);
   assert.match(home.text, /googletagmanager\.com\/gtm\.js\?id=GTM-5LL24D4F/, 'тег Google Ads за замовчуванням');
   assert.equal((home.text.match(/function gtag/g) || []).length, 1, 'gtag оголошено один раз');
   assert.match(home.text, /gtag\/js\?id=AW-1234567890/, 'тег Google Ads із конверсій');
   assert.doesNotMatch(home.text, /'conversion'/, 'на головній конверсії немає');
   const thanks = (await browser().request('/thanks')).text;
-  assert.match(thanks, /gtag\('event','conversion',\{"send_to":"AW-1234567890\/LeadLabel-2"\}\)/);
+  assert.doesNotMatch(thanks, /'conversion'/, 'Lead — лише після успішного запису на пробний');
+  // Згода: до неї Google працює в режимі «denied», піксель Meta не запускається; банер є.
+  assert.match(home.text, /gtag\('consent','default',\{"ad_storage":"denied"/);
+  assert.doesNotMatch(home.text, /inkPixel\(\);<\/script>/);
+  assert.match(home.text, /data-consent-set="all"/);
+  const agreed = browser();
+  agreed.jar.set('consent', 'all');
+  const withConsent = (await agreed.request('/')).text;
+  assert.match(withConsent, /gtag\('consent','default',\{"ad_storage":"granted"/);
+  assert.match(withConsent, /inkPixel\(\);<\/script>/);
+  assert.match(withConsent, /data-consent hidden/);
   const badAds = await adminBrowser.request('/admin/settings', { method: 'POST', form: { ...form, adsPurchase: 'AW-123 label' } });
   assert.notEqual(badAds.location, '/admin/settings?msg=admin.saved');
   assert.match(home.text, /https:\/\/t\.me\/inkwell_academy/);
