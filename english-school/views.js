@@ -222,14 +222,14 @@ function langSwitch(lang) {
     </div>`;
 }
 
-function layout(ctx, { title, body, bodyClass = '', events = [], noindex = false, notice, error }) {
+function layout(ctx, { title, description: pageDescription, body, bodyClass = '', events = [], noindex = false, notice, error }) {
   const { lang, user, msg, origin, path, hasTeachers, hasReviews } = ctx;
   const T = (key, vars) => t(lang, key, vars);
   const name = config.schoolName;
   const flashType = MESSAGE_TYPES[msg];
   const flashText = flashType && (/^(admin|teacher)\./.test(msg) ? T(msg) : T(`msg.${msg}`));
   const pageTitle = title ? `${title} — ${name}` : `${name} — ${T('meta.title')}`;
-  const description = T('meta.description', { price: money(config.lessonPrice, lang) });
+  const description = pageDescription || T('meta.description', { price: money(config.lessonPrice, lang) });
   const base = config.siteUrl || origin;
   const onHome = path === '/';
   const anchor = (id) => (onHome ? `#${id}` : `/#${id}`);
@@ -257,7 +257,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=41">
+<link rel="stylesheet" href="/styles.css?v=42">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">

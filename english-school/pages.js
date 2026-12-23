@@ -440,6 +440,104 @@ function teacherProfile(ctx, { card, reviews, slots: free, subjects = [] }) {
   return layout(ctx, { title: `${card.name} — ${L(lang, 'викладач англійської', 'English teacher')}`, body, events: [{ name: 'ViewContent', track: 'view_teacher' }] });
 }
 
+// ---------- Сторінки напрямів ----------
+
+function directionPage(ctx, { slug, teachers, reviews }) {
+  const { lang } = ctx;
+  const { DIRECTION_CONTENT } = require('./directions');
+  const d = DIRECTION_CONTENT[slug];
+  const X = ([uk, en]) => L(lang, uk, en);
+  const single = config.singleOf('individual');
+  const month = config.packagesOf('individual').find((p) => p.base === 'monthly');
+  const fill = (text) => text.replace('{dur}', config.lessonDuration).replace('{trial}', config.trialMinutes).replace('{pair}', money(config.pairPrice, lang));
+  const others = DIRECTIONS.filter(([x]) => x !== slug);
+  const body = `
+<section class="dir-hero">
+  <div class="container dir-hero-inner">
+    <div>
+      <p class="eyebrow">${X(d.age)}</p>
+      <h1>${X(d.title)}</h1>
+      <p class="lead">${X(d.lead)}</p>
+      <div class="hero-actions">
+        <a class="btn btn-dark" href="/trial" data-track="book_click">${L(lang, 'Записатися на безкоштовний урок', 'Book a free trial lesson')} ${icon.arrow}</a>
+        <a class="btn btn-ghost" href="#dir-teachers">${L(lang, 'Викладачі напряму', 'Teachers')}</a>
+      </div>
+    </div>
+    ${heroOffer(lang)}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">${L(lang, 'З чим допомагаємо', 'What we help with')}</p><h2>${L(lang, 'Знайомі ситуації?', 'Sound familiar?')}</h2></div>
+    <div class="benefits">${d.needs.map(([tu, te, du, de]) => `<article class="benefit"><h3>${L(lang, tu, te)}</h3><p>${L(lang, du, de)}</p></article>`).join('')}</div>
+  </div>
+</section>
+
+<section class="section section-tint">
+  <div class="container lesson-layout">
+    <div>
+      <p class="eyebrow">${L(lang, 'Методика', 'Method')}</p>
+      <h2>${L(lang, 'Як ми навчаємо', 'How we teach')}</h2>
+      <ol class="lesson-timeline">${d.method.map(([tu, te, du, de], i) => `<li><span class="lt-min">0${i + 1}</span><div><h3>${L(lang, tu, te)}</h3><p>${L(lang, du, de)}</p></div></li>`).join('')}</ol>
+    </div>
+    <div class="lesson-side">
+      <div class="panel includes">
+        <h3>${L(lang, 'Приклади матеріалів', 'Sample materials')}</h3>
+        <ul>${d.materials.map((m) => `<li>${icon.check} ${X(m)}</li>`).join('')}</ul>
+      </div>
+      ${quizDemo(lang)}
+    </div>
+  </div>
+</section>
+
+<section class="section" id="dir-teachers">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">${L(lang, 'Викладачі', 'Teachers')}</p><h2>${L(lang, 'Хто веде цей напрям', 'Who teaches this programme')}</h2></div>
+    ${teachers.length ? `<div class="tcards">${teachers.map((c) => teacherCard(c, lang)).join('')}</div>`
+      : `<p class="muted center">${L(lang, 'Підберемо викладача під ваш запит на пробному уроці.', 'We’ll match a teacher to you at the trial lesson.')}</p>`}
+  </div>
+</section>
+
+<section class="section section-tint" id="dir-prices">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">${L(lang, 'Вартість', 'Prices')}</p><h2>${L(lang, 'Прозорі ціни', 'Transparent prices')}</h2></div>
+    <div class="price-row">
+      <div class="panel"><p class="offer-top">${L(lang, 'Пробний урок', 'Trial lesson')}</p><p class="price-big">0 ₴</p><p class="muted small">${config.trialMinutes} ${t(lang, 'unit.min')} · ${L(lang, 'рівень і план', 'level & plan')}</p></div>
+      <div class="panel"><p class="offer-top">${L(lang, 'Індивідуальне заняття', 'One-to-one lesson')}</p><p class="price-big">${money(single.price, lang)}</p><p class="muted small">${config.lessonDuration} ${t(lang, 'unit.min')}</p></div>
+      <div class="panel"><p class="offer-top">${L(lang, `Абонемент ${month.lessons} занять`, `${month.lessons}-lesson package`)}</p><p class="price-big">${money(month.price, lang)}</p><p class="muted small">${month.save ? L(lang, `економія ${money(month.save, lang)}`, `save ${money(month.save, lang)}`) : ''}</p></div>
+      <div class="panel"><p class="offer-top">${L(lang, 'У парі / у групі', 'Pair / group')}</p><p class="price-big">${money(config.pairPrice, lang)} / ${money(config.groupPrice, lang)}</p><p class="muted small">${L(lang, 'з людини за заняття', 'per person per lesson')}</p></div>
+    </div>
+    <p class="center"><a href="/#pricing">${L(lang, 'Усі абонементи й умови', 'All packages and terms')}</a></p>
+  </div>
+</section>
+
+${reviews.length ? `
+<section class="section">
+  <div class="container">
+    <div class="section-head"><p class="eyebrow">${L(lang, 'Відгуки', 'Reviews')}</p><h2>${L(lang, 'Що кажуть учні', 'What students say')}</h2></div>
+    <div class="reviews">${reviews.slice(0, 6).map((r) => `<figure class="review">${r.image ? `<img src="${h(r.image)}" alt="" loading="lazy">` : ''}${r.text ? `<blockquote>${h(r.text)}</blockquote>` : ''}<figcaption>— ${h(r.name)}</figcaption></figure>`).join('')}</div>
+  </div>
+</section>` : ''}
+
+<section class="section" id="faq">
+  <div class="container narrow">
+    <div class="section-head"><p class="eyebrow">FAQ</p><h2>${L(lang, 'Часті питання', 'Frequently asked questions')}</h2></div>
+    <div class="faq">${d.faq.map(([qu, qe, au, ae]) => `<details><summary>${L(lang, qu, qe)}</summary><p>${fill(L(lang, au, ae))}</p></details>`).join('')}</div>
+  </div>
+</section>
+
+<section class="section cta-band">
+  <div class="container center">
+    <h2>${L(lang, 'Почніть з безкоштовного пробного уроку', 'Start with a free trial lesson')}</h2>
+    <p class="muted">${L(lang, 'Без реєстрації. Займає хвилину.', 'No sign-up. Takes a minute.')}</p>
+    <a class="btn btn-dark" href="/trial" data-track="book_click">${L(lang, 'Обрати час', 'Pick a time')} ${icon.arrow}</a>
+    <p class="dir-others">${others.map(([x, tu, te]) => `<a href="/${x}">${L(lang, tu, te)}</a>`).join(' · ')}</p>
+  </div>
+</section>`;
+  return layout(ctx, { title: X(d.title), description: X(d.lead), body });
+}
+
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { directionPage, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, directionsBlock, stickyCta, DIRECTIONS, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };

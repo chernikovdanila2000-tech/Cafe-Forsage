@@ -236,7 +236,9 @@ app.get('/robots.txt', (req, res) => {
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const urls = ['/', '/offer', '/privacy'].map((p) => `<url><loc>${siteBase(req)}${p}</loc></url>`).join('');
+  const pagesList = ['/', '/trial', '/teachers', '/kids', '/teens', '/adults', '/nmt', '/progress', '/offer', '/privacy',
+    ...teacherCards().map((c) => `/teachers/${c.id}`)];
+  const urls = pagesList.map((p) => `<url><loc>${siteBase(req)}${p}</loc></url>`).join('');
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
 });
 
@@ -278,6 +280,15 @@ app.get('/', (req, res) => {
 });
 
 app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
+
+// Сторінки напрямів: діти, підлітки, дорослі, НМТ.
+app.get(['/kids', '/teens', '/adults', '/nmt'], (req, res) => {
+  const slug = req.path.slice(1);
+  const list = teacherCards().filter((c) => pages.agesOf(c).includes(slug));
+  const ids = new Set(list.map((c) => c.id));
+  const reviews = db.reviews.published().filter((r) => ids.has(r.teacher_id));
+  res.send(pages.directionPage(ctx(req), { slug, teachers: list, reviews }));
+});
 
 // Список викладачів із фільтрами за предметом і віком учнів.
 app.get('/teachers', (req, res) => {
