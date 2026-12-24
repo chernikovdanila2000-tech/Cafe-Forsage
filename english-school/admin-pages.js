@@ -49,11 +49,12 @@ function adminTeacherEdit(ctx, { card = {}, accounts, subjects, teacherSubjects 
         <h2 class="panel-title">Основне</h2>
         <div class="form form-2">
           <label>Ім’я (як показувати на сайті)<input name="name" required maxlength="80" value="${v('name')}"></label>
-          <label>Фото <span class="optional">— JPG, PNG або WEBP до 3 МБ, бажано квадратне. Лише справжнє фото викладача</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+          <label>Фото <span class="optional">— JPG, PNG або WEBP до 3 МБ. Лише справжнє фото викладача</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+          <label>Положення обличчя на фото <span class="optional">— щоб обличчя було повністю видно в картці</span><select name="photo_pos">${[['', 'Звичайне (трохи вище центру)'], ['top', 'Обличчя вгорі кадру'], ['center', 'Обличчя по центру'], ['bottom', 'Обличчя нижче центру']].map(([k, n]) => `<option value="${k}"${(card.photo_pos || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           ${input('role', 'Підзаголовок', 'напр. «Викладачка для дітей і підлітків»', 120)}
           <label>Статус<select name="hidden"><option value="0"${card.hidden ? '' : ' selected'}>Активний — видно на сайті</option><option value="1"${card.hidden ? ' selected' : ''}>Прихований</option></select></label>
         </div>
-        ${area('about', 'Коротко про викладача', '1–3 речення', 3, 600)}
+        ${area('about', 'Короткий опис для картки', '1–2 речення: чим викладач корисний учню', 3, 300)}
       </div>
       <div class="panel">
         <h2 class="panel-title">Акаунт і предмети</h2>
@@ -77,14 +78,31 @@ function adminTeacherEdit(ctx, { card = {}, accounts, subjects, teacherSubjects 
           ${input('experience', 'Досвід викладання', '', 200, '3 роки, з них 2 — онлайн')}
           ${input('education', 'Освіта', '', 300)}
         </div>
-        ${area('certificates', 'Сертифікати', 'кожен з нового рядка', 3, 600)}
-        ${input('specialization', 'Спеціалізація', 'напр. розмовна, шкільна програма, НМТ', 300)}
+        ${area('certificates', 'Сертифікати (текстом)', 'кожен з нового рядка', 3, 600)}
+        <label>Зображення сертифікатів <span class="optional">— JPG, PNG або WEBP до 3 МБ, до 4 файлів. Перед завантаженням закрийте номер документа, дату народження, підписи й інші конфіденційні дані; ім’я та прізвище можна лишити</span><input type="file" name="cert_files" accept="image/jpeg,image/png,image/webp" multiple></label>
+        ${(card.certList || []).length ? `<div class="certs certs-admin">${card.certList.map((src) => `<label class="cert-admin"><img src="${h(src)}" alt=""><span class="checkbox"><input type="checkbox" name="remove_certs" value="${h(src)}"> прибрати</span></label>`).join('')}</div>` : ''}
+        <div class="form form-2">
+          ${input('student_levels', 'Рівні учнів', 'з якими рівнями працює', 40, 'A0–C1')}
+          ${input('specialization', 'Спеціалізація', 'напр. розмовна, граматика, НМТ', 300)}
+        </div>
         <div class="checks"><span class="bk-label">Вікові категорії учнів</span>
           ${AGES.map((a) => `<label class="messenger"><input type="checkbox" name="ages" value="${a}"${ages.includes(a) ? ' checked' : ''}> ${ageLabel(a, 'uk')}</label>`).join('')}
         </div>
-        ${area('method', 'Методика навчання', 'як проходять уроки з цим викладачем', 5, 1500)}
         ${input('video_url', 'Відеознайомство', 'посилання на YouTube, Vimeo або інше відео викладача', 300, 'https://youtu.be/…')}
       </div>
+      <div class="panel">
+        <h2 class="panel-title">Повний профіль <small class="muted">— порожні розділи на сайті не показуються</small></h2>
+        ${area('bio', 'Про викладача', 'розгорнуто: хто викладач, як допомагає учням', 5, 2000)}
+        ${area('audience', 'Для кого підходять заняття', '', 4, 1500)}
+        ${area('lessons_info', 'Як проходять уроки', '', 5, 2000)}
+        ${area('method', 'Особливості методики', '', 5, 2000)}
+      </div>
+      <details class="panel"${card.enObj && Object.keys(card.enObj).length ? ' open' : ''}>
+        <summary class="panel-title">Англійська версія профілю <small class="muted">— для сайту англійською; порожнє поле — показується українська</small></summary>
+        ${[['name', 'Ім’я латиницею', 80, 1], ['role', 'Підзаголовок', 120, 1], ['about', 'Короткий опис для картки', 300, 3], ['level_proof', 'Чим підтверджено рівень', 200, 1], ['experience', 'Досвід викладання', 200, 1], ['education', 'Освіта', 300, 1], ['certificates', 'Сертифікати', 600, 2],
+          ['specialization', 'Спеціалізація', 300, 2], ['bio', 'Про викладача', 2000, 5], ['audience', 'Для кого', 1500, 3], ['lessons_info', 'Як проходять уроки', 2000, 4], ['method', 'Особливості методики', 2000, 4]]
+          .map(([k, label, max, rows]) => `<label>${label} (EN)<textarea name="en_${k}" rows="${rows}" maxlength="${max}">${h((card.enObj || {})[k] || '')}</textarea></label>`).join('')}
+      </details>
       <div class="settings-actions"><button class="btn btn-dark">${isNew ? 'Створити профіль' : 'Зберегти'}</button></div>
     </form>
     ${!isNew ? `
@@ -316,7 +334,17 @@ function adminSubjects(ctx, { subjects, teachersBySubject, counts, error }) {
           <button class="btn btn-dark">Зберегти</button>
         </div>
       </form>`;
-    }).join('')}`;
+    }).join('')}
+    <form method="post" action="/admin/subjects-new" class="panel form settings">
+      <h2 class="panel-title">Додати новий предмет</h2>
+      <p class="muted small">Предмет створюється прихованим. Потім задайте ціни, призначте викладачів і активуйте — сторінка предмета, запис і картки викладачів з’являться автоматично.</p>
+      <div class="form-3">
+        <label>Назва (укр.)<input name="name_uk" required maxlength="60" placeholder="Німецька мова"></label>
+        <label>Назва (англ.)<input name="name_en" required maxlength="60" placeholder="German"></label>
+        <label>Адреса сторінки <span class="optional">— латиницею</span><input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,19}" placeholder="german"></label>
+      </div>
+      <button class="btn btn-dark">Створити предмет</button>
+    </form>`;
   return adminLayout(ctx, 'subjects', { title: 'Предмети й ціни', content, counts, error });
 }
 

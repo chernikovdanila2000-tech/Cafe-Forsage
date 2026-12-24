@@ -1170,3 +1170,69 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .subject-card.is-hidden { border-style: dashed; }
 .subject-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 640px) { .form-3 { grid-template-columns: 1fr; } }
+
+/* ---------- Картки викладачів (v2): компактне фото, однакова структура ---------- */
+.tcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 380px)); justify-content: center; gap: 20px; align-items: stretch; }
+.teachers-cta .btn { white-space: normal; text-align: center; max-width: 100%; }
+.tcard-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .88rem; }
+.tcard-schedule { font-weight: 600; color: var(--ink-soft); }
+.tcard { display: flex; flex-direction: column; gap: 14px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; overflow: visible; }
+.tcard-head { display: flex; gap: 16px; align-items: center; }
+.tcard-photo { flex: none; display: block; width: 112px; height: 112px; aspect-ratio: auto; border-radius: 20px; overflow: hidden; background: var(--accent-soft); }
+.tcard-photo img { width: 100%; height: 100%; object-fit: cover; }
+.tcard-photo span { display: grid; place-items: center; height: 100%; font: 600 3rem/1 var(--serif); color: var(--accent-dark); }
+.tcard-id { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tcard-id h3 { margin: 0; font-size: 1.5rem; line-height: 1.15; }
+.tcard-id h3 a { text-decoration: none; }
+.tcard-subject { margin: 0; font-size: .9rem; color: var(--ink-soft); font-weight: 600; }
+.tcard-id .verified { align-self: flex-start; margin: 2px 0 0; font-size: .78rem; line-height: 1.3; }
+.tcard-facts { display: grid; grid-template-columns: .8fr .9fr 1.3fr; gap: 0; margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tcard-facts div { padding: 10px 12px; border-left: 1px solid var(--line); min-width: 0; }
+.tcard-facts div:first-child { border-left: 0; }
+.tcard-facts dt { font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tcard-facts dd { margin: 3px 0 0; font-weight: 600; font-size: .9rem; line-height: 1.3; }
+.tcard-about { margin: 0; color: var(--ink-soft); font-size: .95rem; line-height: 1.55; flex: 1; }
+.tcard-label { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.tcard-slots { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tcard-slots a { display: block; text-decoration: none; font-size: .8rem; font-weight: 600; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.tcard-slots a:hover { border-color: var(--accent); color: var(--accent-dark); }
+.tcard-noslots { margin: 0; font-size: .85rem; color: var(--muted); }
+.tcard-reviews { font-size: .88rem; font-weight: 600; color: var(--accent-dark); text-decoration: none; }
+.tcard-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; }
+.tcard-actions .btn { justify-content: center; }
+.tcard-links { display: none; }
+/* Профіль */
+.profile-photo { width: 168px; height: 168px; }
+.pf-section { margin: 0 0 30px; }
+.pf-section h2 { font-size: 1.6rem; margin-bottom: 10px; }
+.pf-section .pre { color: var(--ink-soft); }
+.pf-list { padding-left: 0; list-style: none; display: grid; gap: 4px; margin: 0 0 10px; }
+.pf-slots-mobile { display: none; }
+.certs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.cert { position: relative; display: block; width: 220px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.cert img { display: block; width: 100%; height: 150px; object-fit: cover; object-position: top; }
+.cert span { position: absolute; right: 8px; bottom: 8px; font-size: .75rem; font-weight: 700; background: rgba(58, 40, 64, .85); color: #fff; padding: 3px 8px; border-radius: 999px; }
+.zoom { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 92vh; }
+.zoom::backdrop { background: rgba(20, 12, 24, .82); }
+.zoom img { display: block; max-width: 96vw; max-height: 88vh; border-radius: 10px; }
+.zoom-close { position: fixed; top: 14px; right: 18px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; font-size: 1.6rem; cursor: pointer; }
+.certs-admin .cert-admin { display: flex; flex-direction: column; gap: 4px; width: 140px; }
+.certs-admin img { width: 140px; height: 100px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+@media (max-width: 980px) {
+  .pf-slots-mobile { display: block; }
+  .profile-side { display: none; }
+}
+@media (max-width: 640px) {
+  .tcards { grid-template-columns: 1fr; gap: 14px; }
+  .tcard { padding: 18px; gap: 12px; }
+  .tcard-photo { width: 88px; height: 88px; border-radius: 16px; }
+  .tcard-id h3 { font-size: 1.35rem; }
+  .tcard-facts dd { font-size: .85rem; }
+  .profile-head { flex-direction: row; align-items: center; gap: 16px; }
+  .profile-photo { width: 104px; height: 104px; border-radius: 20px; }
+  .profile-head h1 { font-size: 1.9rem; }
+  .cert { width: calc(50% - 6px); }
+}
+.profile-grid > * { min-width: 0; }
+.near-slots { flex-wrap: wrap; }
+.profile .profile-head { margin-bottom: 32px; }

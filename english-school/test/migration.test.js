@@ -39,6 +39,10 @@ test('збережена ціна 400 ₴ стає 350 ₴, абонемент �
 
 test("картка Олександри: ім'я без прізвища й опис українською", async () => {
   const page = plain((await makeBrowser(site.base).request('/')).text);
-  assert.match(page, /Олександра 2 роки досвіду · B2 Працюю лише з дітьми\./);
-  assert.doesNotMatch(page, /Ленгер|года опыта|только/);
+  assert.match(page, /Олександра Англійська мова Досвід 2 роки Рівні учнів A0–B2 Вік учнів Діти, підлітки, дорослі Допомагаю зрозуміти англійську, а не просто заучувати правила\./);
+  assert.doesNotMatch(page, /Ленгер|года опыта|только|Працюю лише з дітьми/);
+  // Іван додається з даними від школи; рівень C1 позначено як підтверджений.
+  assert.match(page, /Іван Англійська мова Англійська C1 · підтверджено Досвід 1 рік Рівні учнів A0–C1/);
+  const en = plain((await makeBrowser(site.base).request('/teachers?lang=en')).text);
+  assert.match(en, /Ivan English English C1 · verified Experience 1 year Student levels A0–C1 Ages Kids, teens, adults I help students understand English, overcome the language barrier/);
 });

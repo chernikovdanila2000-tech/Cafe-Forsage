@@ -311,104 +311,145 @@ function videoBlock(url, lang, name) {
     </div>`;
 }
 
-// Картка у списку викладачів.
+// Тексти профілю: англійська версія з адмінки (якщо заповнена), інакше українська.
+function tx(card, key, lang) {
+  if (lang === 'en' && card.en) {
+    try { const en = JSON.parse(card.en); if (en[key]) return en[key]; } catch { /* лишаємо українську */ }
+  }
+  return card[key] || '';
+}
+const shortAge = (a, lang) => ({ kids: L(lang, 'діти', 'kids'), teens: L(lang, 'підлітки', 'teens'), adults: L(lang, 'дорослі', 'adults'), nmt: L(lang, 'НМТ', 'NMT prep') }[a] || a);
+const subjectNames = (c, lang) => (c.subjectList && c.subjectList.length ? c.subjectList : [{ name_uk: 'Англійська мова', name_en: 'English' }]).map((x) => L(lang, x.name_uk, x.name_en)).join(', ');
+const verifiedLevel = (c) => Boolean(c.english_level && c.level_proof);
+const photoPos = (c) => ({ top: 'center 15%', center: 'center 40%', bottom: 'center 70%' }[c.photo_pos] || 'center 25%');
+const slotLink = (c, x) => `/trial?teacher=${c.accountId}&slot=${encodeURIComponent(`${c.accountId}|${x.date}|${x.time}`)}`;
+
+// Картка у списку викладачів: однакова структура для всіх, порожні дані — «—».
 function teacherCard(c, lang) {
+  const name = tx(c, 'name', lang) || c.name;
   const ages = agesOf(c);
+  const dash = '<span class="muted">—</span>';
+  const book = c.accountId ? `/trial?teacher=${c.accountId}` : '/trial';
+  const slotsHtml = (c.nextSlots || []).length
+    ? `<ul class="tcard-slots">${c.nextSlots.slice(0, 3).map((x) => `<li><a href="${slotLink(c, x)}">${h(dayLabel(x.date, lang))} · ${x.time}</a></li>`).join('')}</ul>`
+    : `<p class="tcard-noslots">${c.accountId ? L(lang, 'Найближчими днями все зайнято — підберемо час', 'Fully booked in the coming days — we’ll find a time') : L(lang, 'Час підбере менеджер', 'A manager will find a time')}</p>`;
   return `
   <article class="tcard">
-    <a class="tcard-photo" href="/teachers/${c.id}">${c.photo ? `<img src="${h(c.photo)}" alt="${h(c.name)}" loading="lazy" width="320" height="320">` : `<span>${h(c.name[0])}</span>`}</a>
-    <div class="tcard-body">
-      <h3><a href="/teachers/${c.id}">${h(c.name)}</a></h3>
-      ${c.english_level ? `<p class="tcard-level">${L(lang, 'Англійська', 'English')}: <b>${h(c.english_level)}</b>${c.level_proof ? ` <span class="verified" title="${h(c.level_proof)}">${icon.check} ${L(lang, 'підтверджено', 'verified')}</span>` : ''}</p>` : ''}
-      ${c.role ? `<p class="tcard-role">${h(c.role)}</p>` : ''}
-      ${c.about ? `<p class="tcard-about">${h(c.about)}</p>` : ''}
-      ${ages.length ? `<ul class="chips">${ages.map((a) => `<li>${ageLabel(a, lang)}</li>`).join('')}</ul>` : ''}
-      <div class="tcard-actions">
-        ${c.accountId ? `<a class="btn btn-small btn-dark" href="/trial?teacher=${c.accountId}" data-track="book_click">${L(lang, 'Записатися', 'Book')}</a>` : ''}
-        <a class="btn btn-small btn-ghost" href="/teachers/${c.id}">${L(lang, 'Профіль', 'Profile')}</a>
+    <header class="tcard-head">
+      <a class="tcard-photo" href="/teachers/${c.id}" tabindex="-1" aria-hidden="true">${c.photo ? `<img src="${h(c.photo)}" alt="" loading="lazy" width="112" height="112" style="object-position:${photoPos(c)}">` : `<span>${h(name[0])}</span>`}</a>
+      <div class="tcard-id">
+        <h3><a href="/teachers/${c.id}">${h(name)}</a></h3>
+        <p class="tcard-subject">${h(subjectNames(c, lang))}</p>
+        ${verifiedLevel(c) ? `<p class="verified" title="${h(tx(c, 'level_proof', lang))}">${icon.check} ${L(lang, 'Англійська', 'English')} ${h(c.english_level)} · ${L(lang, 'підтверджено', 'verified')}</p>` : ''}
       </div>
-      <div class="tcard-links">
-        ${c.accountId ? `<a href="/schedule/${c.accountId}">${icon.clock} ${t(lang, 'schedule.button')}</a>` : ''}
-        <a href="/teachers/${c.id}/reviews">${t(lang, 'teacherReviews.button')}${c.reviewCount ? ` <span class="count-badge">${c.reviewCount}</span>` : ''}</a>
-      </div>
+    </header>
+    <dl class="tcard-facts">
+      <div><dt>${L(lang, 'Досвід', 'Experience')}</dt><dd>${h(tx(c, 'experience', lang)) || dash}</dd></div>
+      <div><dt>${L(lang, 'Рівні учнів', 'Student levels')}</dt><dd>${h(c.student_levels || '') || dash}</dd></div>
+      <div><dt>${L(lang, 'Вік учнів', 'Ages')}</dt><dd>${ages.length ? capital(ages.map((a) => shortAge(a, lang)).join(', ')) : dash}</dd></div>
+    </dl>
+    <p class="tcard-about">${h(tx(c, 'about', lang))}</p>
+    <div class="tcard-free"><span class="tcard-label">${L(lang, 'Вільні години', 'Free times')}</span>${slotsHtml}</div>
+    <div class="tcard-meta">
+      <a class="tcard-reviews" href="/teachers/${c.id}/reviews">${c.reviewCount ? `★ ${t(lang, 'teacherReviews.button')} <span class="count-badge">${c.reviewCount}</span>` : L(lang, 'Відгуків поки немає', 'No reviews yet')}</a>
+      ${c.accountId ? `<a class="tcard-schedule" href="/schedule/${c.accountId}">${t(lang, 'schedule.button')} →</a>` : ''}
+    </div>
+    <div class="tcard-actions">
+      <a class="btn btn-small btn-dark" href="${book}" data-track="book_click">${L(lang, 'Записатися', 'Book')}</a>
+      <a class="btn btn-small btn-ghost" href="/teachers/${c.id}">${L(lang, 'Детальніше', 'Learn more')}</a>
     </div>
   </article>`;
 }
 
-function teachersPage(ctx, { teachers, subject, subjects }) {
+// Усі викладачі одразу, без фільтрів.
+function teachersPage(ctx, { teachers }) {
   const { lang } = ctx;
-  const link = (q) => { const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v)); const x = p.toString(); return `/teachers${x ? `?${x}` : ''}`; };
   const body = `
 <section class="section teachers-page">
   <div class="container">
     <div class="section-head">
       <p class="eyebrow">${L(lang, 'Наші викладачі', 'Our teachers')}</p>
       <h1>${L(lang, 'Оберіть свого викладача', 'Choose your teacher')}</h1>
-      <p class="muted">${L(lang, 'Рівень, досвід, освіту й підхід кожного викладача видно в профілі. Не знаєте, кого обрати — ми підберемо на пробному уроці.', 'Each teacher’s level, experience, education and approach are in their profile. Not sure? We’ll match you at the trial lesson.')}</p>
+      <p class="muted">${L(lang, 'На картці — досвід, рівні й вік учнів та найближчий вільний час. У профілі — як проходять уроки, методика й відгуки. Перший урок безкоштовний.', 'Each card shows experience, student levels and ages, and the nearest free time. The profile has lesson format, method and reviews. The first lesson is free.')}</p>
     </div>
-    ${subjects.length > 1 ? `<nav class="filters" aria-label="${h(L(lang, 'Предмет', 'Subject'))}">
-      ${subjects.map((s) => `<a class="chip-link" href="${link({ subject: s.slug })}"${subject === s.slug ? ' aria-current="true"' : ''}>${h(L(lang, s.name_uk, s.name_en))}</a>`).join('')}
-    </nav>` : ''}
     ${teachers.length ? `<div class="tcards">${teachers.map((c) => teacherCard(c, lang)).join('')}</div>`
-      : `<p class="muted center">${L(lang, 'За цим фільтром викладачів поки немає.', 'No teachers match this filter yet.')} <a href="/trial">${L(lang, 'Допоможіть мені підібрати', 'Help me choose')}</a></p>`}
-    <div class="center teachers-cta"><a class="btn btn-dark" href="/trial">${L(lang, 'Не знаю, кого обрати — підберіть мені', 'Not sure — match me with a teacher')} ${icon.arrow}</a></div>
+      : `<p class="muted center">${L(lang, 'Профілі викладачів скоро з’являться.', 'Teacher profiles are coming soon.')}</p>`}
+    <div class="center teachers-cta"><a class="btn btn-ghost" href="/trial">${L(lang, 'Не знаєте, кого обрати? Підберемо на пробному уроці', 'Not sure? We’ll match you at the trial lesson')} ${icon.arrow}</a></div>
   </div>
 </section>`;
-  return layout(ctx, { title: L(lang, 'Викладачі англійської', 'English teachers'), body });
+  return layout(ctx, { title: L(lang, 'Викладачі', 'Teachers'), description: L(lang, 'Викладачі Inkwell Academy: досвід, рівні учнів, вік, підхід до навчання, вільний час і запис на безкоштовний пробний урок.', 'Inkwell Academy teachers: experience, student levels, ages, teaching approach, free times and a free trial lesson.'), body, bodyClass: 'page-teachers' });
 }
 
-function teacherProfile(ctx, { card, reviews, slots: free, subjects = [] }) {
+function teacherProfile(ctx, { card, reviews, slots: free }) {
   const { lang } = ctx;
+  const name = tx(card, 'name', lang) || card.name;
   const ages = agesOf(card);
-  const facts = [
-    [L(lang, 'Рівень англійської', 'English level'), card.english_level ? `${h(card.english_level)}${card.level_proof ? `<small>${icon.check} ${L(lang, 'Підтверджено', 'Verified')}: ${h(card.level_proof)}</small>` : ''}` : ''],
-    [L(lang, 'Досвід викладання', 'Teaching experience'), h(card.experience || '')],
-    [L(lang, 'Освіта', 'Education'), h(card.education || '')],
-    [L(lang, 'Сертифікати', 'Certificates'), h(card.certificates || '')],
-    [L(lang, 'Спеціалізація', 'Specialisation'), h(card.specialization || '')],
-    [L(lang, 'Вік учнів', 'Student ages'), ages.map((a) => ageLabel(a, lang)).join(', ')],
-    [L(lang, 'Предмети', 'Subjects'), subjects.map((s) => h(L(lang, s.name_uk, s.name_en))).join(', ')],
-  ].filter(([, v]) => v);
-  const nearest = free.flatMap((d) => d.times.map((tm) => ({ date: d.date, time: tm }))).slice(0, 8);
+  const certs = card.certList || [];
+  const nearest = free.flatMap((d) => d.times.map((tm) => ({ date: d.date, time: tm }))).slice(0, 10);
   const book = card.accountId ? `/trial?teacher=${card.accountId}` : '/trial';
+  const section = (id, title, inner) => (inner ? `<section class="pf-section" id="${id}"><h2>${title}</h2>${inner}</section>` : '');
+  const para = (text) => (text ? `<p class="pre">${h(text)}</p>` : '');
+  const facts = [
+    [L(lang, 'Досвід викладання', 'Teaching experience'), h(tx(card, 'experience', lang))],
+    [L(lang, 'Рівень англійської', 'English level'), card.english_level ? `${h(card.english_level)}${card.level_proof ? ` <span class="verified">${icon.check} ${L(lang, 'Підтверджено', 'Verified')}: ${h(tx(card, 'level_proof', lang))}</span>` : ''}` : ''],
+    [L(lang, 'Рівні учнів', 'Student levels'), h(card.student_levels || '')],
+    [L(lang, 'Предмет', 'Subject'), h(subjectNames(card, lang))],
+  ].filter(([, v]) => v);
+  const forWhom = [
+    ages.length ? `<li><b>${L(lang, 'Вік', 'Age')}:</b> ${ages.map((a) => ageLabel(a, lang)).join(', ')}</li>` : '',
+    card.student_levels ? `<li><b>${L(lang, 'Рівні', 'Levels')}:</b> ${h(card.student_levels)}</li>` : '',
+  ].join('');
+  const slotsList = nearest.length
+    ? `<ul class="near-slots">${nearest.map((x) => `<li><a href="${slotLink(card, x)}">${h(dayLabel(x.date, lang))} · ${x.time}</a></li>`).join('')}</ul>`
+    : `<p class="small muted">${L(lang, 'Найближчими днями вільного часу немає — залиште контакт, підберемо.', 'No free times in the coming days — leave your contact and we’ll find one.')}</p>`;
   const body = `
 <section class="section profile">
   <div class="container profile-grid">
     <div class="profile-main">
       <a class="back-link" href="/teachers">← ${L(lang, 'Усі викладачі', 'All teachers')}</a>
       <div class="profile-head">
-        ${card.photo ? `<img class="profile-photo" src="${h(card.photo)}" alt="${h(card.name)}" width="180" height="180">` : `<span class="profile-photo profile-photo-letter">${h(card.name[0])}</span>`}
+        ${card.photo ? `<img class="profile-photo" src="${h(card.photo)}" alt="${h(name)}" width="168" height="168" style="object-position:${photoPos(card)}">` : `<span class="profile-photo profile-photo-letter">${h(name[0])}</span>`}
         <div>
-          <h1>${h(card.name)}</h1>
-          ${card.role ? `<p class="lead">${h(card.role)}</p>` : ''}
-          ${ages.length ? `<ul class="chips">${ages.map((a) => `<li>${ageLabel(a, lang)}</li>`).join('')}</ul>` : ''}
+          <h1>${h(name)}</h1>
+          <p class="lead">${h(tx(card, 'role', lang) || subjectNames(card, lang))}</p>
+          ${verifiedLevel(card) ? `<p class="verified">${icon.check} ${L(lang, 'Англійська', 'English')} ${h(card.english_level)} · ${L(lang, 'підтверджено', 'verified')}</p>` : ''}
         </div>
       </div>
-      ${card.about ? `<p class="profile-about">${h(card.about)}</p>` : ''}
+      ${section('about', L(lang, 'Про викладача', 'About'), para(tx(card, 'bio', lang) || tx(card, 'about', lang)))}
       ${card.video_url ? videoBlock(card.video_url, lang, card.name) : ''}
-      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
-      ${card.method ? `<div class="panel"><h2 class="panel-title">${L(lang, 'Як я навчаю', 'How I teach')}</h2><p class="pre">${h(card.method)}</p></div>` : ''}
-      <div class="panel" id="reviews">
-        <h2 class="panel-title">${L(lang, 'Відгуки учнів', 'Student reviews')}${reviews.length ? ` <span class="count-badge">${reviews.length}</span>` : ''}</h2>
+      ${section('qualification', L(lang, 'Досвід та кваліфікація', 'Experience and qualifications'), facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '')}
+      ${section('specialization', L(lang, 'Спеціалізація', 'Specialisation'), para(tx(card, 'specialization', lang)))}
+      ${section('for-whom', L(lang, 'Для кого підходять заняття', 'Who the lessons suit'), (forWhom ? `<ul class="pf-list">${forWhom}</ul>` : '') + para(tx(card, 'audience', lang)))}
+      ${section('lessons', L(lang, 'Як проходять уроки', 'How lessons work'), para(tx(card, 'lessons_info', lang)))}
+      ${section('method', L(lang, 'Особливості методики', 'Teaching method'), para(tx(card, 'method', lang)))}
+      ${section('education', L(lang, 'Освіта та сертифікати', 'Education and certificates'), (tx(card, 'education', lang) ? `<p><b>${L(lang, 'Освіта', 'Education')}:</b> ${h(tx(card, 'education', lang))}</p>` : '')
+        + para(tx(card, 'certificates', lang))
+        + (certs.length ? `<div class="certs">${certs.map((src, i) => `<a class="cert" href="${h(src)}" target="_blank" rel="noopener" data-zoom><img src="${h(src)}" alt="${h(L(lang, `Сертифікат ${i + 1}: ${card.name}`, `Certificate ${i + 1}: ${name}`))}" loading="lazy"><span>${L(lang, 'Збільшити', 'Enlarge')}</span></a>`).join('')}</div>` : ''))}
+      <section class="pf-section" id="reviews">
+        <h2>${L(lang, 'Відгуки учнів', 'Student reviews')}${reviews.length ? ` <span class="count-badge">${reviews.length}</span>` : ''}</h2>
         ${reviews.length ? `<div class="reviews reviews-inline">${reviews.filter(showable).slice(0, 6).map((r) => reviewCard(r, lang)).join('')}</div>`
           : `<p class="muted">${L(lang, 'Відгуків поки немає — тут з’являться відгуки справжніх учнів.', 'No reviews yet — real student reviews will appear here.')}</p>`}
         <a class="btn btn-small btn-ghost" href="/teachers/${card.id}/reviews">${L(lang, 'Усі відгуки / залишити відгук', 'All reviews / write a review')}</a>
-      </div>
+      </section>
+      <section class="pf-section pf-slots-mobile" id="free-times">
+        <h2>${L(lang, 'Вільні години', 'Free times')}</h2>
+        ${slotsList}
+        <a class="btn btn-dark btn-block" href="${book}" data-track="book_click">${L(lang, 'Записатися на безкоштовний пробний урок', 'Book a free trial lesson')} ${icon.arrow}</a>
+      </section>
     </div>
     <aside class="profile-side">
       <div class="panel sticky-panel">
         <p class="offer-top">${L(lang, 'Безкоштовний пробний урок', 'Free trial lesson')} · ${config.trialMinutes} ${t(lang, 'unit.min')}</p>
-        ${nearest.length ? `
         <p class="small muted">${L(lang, 'Найближчий вільний час:', 'Nearest free times:')}</p>
-        <ul class="near-slots">${nearest.map((x) => `<li><a href="${book}&slot=${encodeURIComponent(`${card.accountId}|${x.date}|${x.time}`)}">${h(dayLabel(x.date, lang))} · ${x.time}</a></li>`).join('')}</ul>`
-          : card.accountId ? `<p class="small muted">${L(lang, 'Найближчими днями вільного часу немає — залиште контакт, підберемо.', 'No free times in the coming days — leave your contact and we’ll find one.')}</p>` : ''}
+        ${slotsList}
         <a class="btn btn-dark btn-block" href="${book}" data-track="book_click">${L(lang, 'Записатися до викладача', 'Book with this teacher')} ${icon.arrow}</a>
         <p class="offer-note">${L(lang, 'Без реєстрації · займає хвилину', 'No sign-up · takes a minute')}</p>
       </div>
     </aside>
   </div>
-</section>`;
-  return layout(ctx, { title: `${card.name} — ${L(lang, 'викладач англійської', 'English teacher')}`, body, events: [{ name: 'ViewContent', track: 'view_teacher' }] });
+</section>
+<dialog class="zoom" data-zoom-dialog><form method="dialog"><button class="zoom-close" aria-label="${h(L(lang, 'Закрити', 'Close'))}">×</button></form><img alt=""></dialog>`;
+  return layout(ctx, { title: `${name} — ${L(lang, 'викладач', 'teacher')}`, description: tx(card, 'about', lang) || undefined, body, bodyClass: 'page-teachers', events: [{ name: 'ViewContent', track: 'view_teacher' }] });
 }
 
 // ---------- Відгуки різних типів ----------
@@ -457,7 +498,7 @@ ${preview ? `<div class="flash flash-info container">${L(lang, 'Попередн
       <p class="lead">${h(intro)}</p>
       <div class="hero-actions">
         <a class="btn btn-dark" href="/trial?subject=${h(s.slug)}" data-track="book_click">${L(lang, 'Записатися на безкоштовний урок', 'Book a free trial lesson')} ${icon.arrow}</a>
-        ${teachers.length ? `<a class="btn btn-ghost" href="/teachers?subject=${h(s.slug)}">${L(lang, 'Викладачі', 'Teachers')}</a>` : ''}
+        ${teachers.length ? `<a class="btn btn-ghost" href="#subject-teachers">${L(lang, 'Викладачі', 'Teachers')}</a>` : ''}
       </div>
     </div>
     <aside class="offer-card">
@@ -477,7 +518,7 @@ ${materials.length ? `
   <h2>${L(lang, 'Матеріали й теми', 'Materials and topics')}</h2>
   <div class="panel includes"><ul>${materials.map((m) => `<li>${icon.check} ${h(m)}</li>`).join('')}</ul></div>
 </div></section>` : ''}
-<section class="section section-tint"><div class="container">
+<section class="section section-tint" id="subject-teachers"><div class="container">
   <div class="section-head"><h2>${L(lang, 'Викладачі', 'Teachers')}</h2></div>
   ${teachers.length ? `<div class="tcards">${teachers.map((c) => teacherCard(c, lang)).join('')}</div>` : `<p class="muted center">${L(lang, 'Підберемо викладача після заявки.', 'We’ll match a teacher after your request.')}</p>`}
 </div></section>
@@ -490,4 +531,4 @@ ${materials.length ? `
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { subjectPage, reviewCard, showable, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, stickyCta, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { tx, subjectPage, reviewCard, showable, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, stickyCta, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };

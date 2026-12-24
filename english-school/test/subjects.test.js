@@ -54,6 +54,7 @@ test('активація математики: сторінка, запис із
   for (let d = 1; d <= 7; d++) form.append(`d${d}`, '15:00');
   await t.request('/teacher/schedule', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
 
+  assert.doesNotMatch(plain((await makeBrowser(site.base).request('/teachers')).text), /Андрій/, 'математика прихована — викладача не видно');
   const bad = await admin.request('/admin/subjects/math', { method: 'POST', form: { name_uk: 'Математика', name_en: 'Maths', active: '1', price_single: '', teacher_pay: '250' } });
   assert.equal(bad.status, 400, 'без ціни не активується');
   await admin.request('/admin/subjects/math', { method: 'POST', form: { name_uk: 'Математика', name_en: 'Maths', active: '1', price_single: '500', pack_lessons: '8', pack_price: '4000', teacher_pay: '250', teacher_pay_trial: '0', materials: 'Підготовка до НМТ з математики' } });
@@ -65,8 +66,7 @@ test('активація математики: сторінка, запис із
   assert.match(page, /Андрій/);
   assert.match(page, /Підготовка до НМТ з математики/);
   assert.doesNotMatch(page, /250/, 'ставку викладача не видно');
-  assert.match(plain((await guest.request('/teachers?subject=math')).text), /Андрій/);
-  assert.doesNotMatch(plain((await guest.request('/teachers?subject=english')).text), /Андрій/);
+  assert.match(plain((await guest.request('/teachers')).text), /Андрій Математика/);
 
   // Запис на пробний з математики — лише до викладача математики.
   const wiz = await guest.request('/trial?subject=math');

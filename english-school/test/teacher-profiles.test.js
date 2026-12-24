@@ -83,3 +83,56 @@ test('профіль без учнів і занять видаляється; �
   assert.match(r.location, /admin\.deleted/);
   assert.equal((await admin.request(`/admin/teachers/${id}`)).status, 404);
 });
+
+test('сторінка викладачів без фільтрів; картка з усіма полями; сертифікат зі збільшенням; англійська версія профілю', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const fd = new FormData();
+  const fields = {
+    name: 'Ірина', role: 'Викладачка англійської', about: 'Готую до НМТ без зубріння.', hidden: '0', english_level: 'C2', level_proof: 'Сертифікат C2',
+    experience: '5 років', student_levels: 'B1–C1', ages: 'teens', specialization: 'НМТ', bio: 'Детально про Ірину.', audience: 'Старшокласникам.',
+    lessons_info: 'Уроки онлайн.', method: 'Тести й розбір помилок.', photo_pos: 'top', en_name: 'Iryna', en_about: 'I prepare students for NMT without cramming.', en_bio: 'More about Iryna.',
+  };
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  fd.append('cert_files', new Blob([png], { type: 'image/png' }), 'cert.png');
+  const r = await fetch(`${site.base}/admin/teachers/new`, { method: 'POST', body: fd, headers: { cookie: cookie(admin) }, redirect: 'manual' });
+  assert.ok([200, 302, 303].includes(r.status));
+  const id = Math.max(...[...(await admin.request('/admin/teachers')).text.matchAll(/\/admin\/teachers\/(\d+)"[^>]*>Редагувати/g)].map((m) => Number(m[1])));
+
+  const guest = makeBrowser(site.base);
+  const list = await guest.request('/teachers');
+  assert.doesNotMatch(list.text, /class="filters"|chip-link/, 'фільтрів немає');
+  assert.match(plain(list.text), /Ірина Англійська мова Англійська C2 · підтверджено Досвід 5 років Рівні учнів B1–C1 Вік учнів Підлітки Готую до НМТ без зубріння\. Вільні години/);
+  assert.match(list.text, new RegExp(`href="/teachers/${id}"[^>]*>Детальніше`));
+  assert.match(list.text, /data-track="book_click">Записатися/);
+  assert.doesNotMatch(plain(list.text), /Доведемо до результату/);
+
+  const profile = (await guest.request(`/teachers/${id}`)).text;
+  for (const s of ['Про викладача', 'Досвід та кваліфікація', 'Спеціалізація', 'Для кого підходять заняття', 'Як проходять уроки', 'Особливості методики', 'Освіта та сертифікати', 'Відгуки учнів', 'Вільні години', 'Записатися на безкоштовний пробний урок']) {
+    assert.ok(plain(profile).includes(s), s);
+  }
+  assert.match(profile, /class="cert" href="\/uploads\/[^"]+" [^>]*data-zoom/);
+  assert.match(profile, /data-zoom-dialog/);
+  const en = plain((await guest.request(`/teachers/${id}?lang=en`)).text);
+  assert.match(en, /Iryna/);
+  assert.match(en, /More about Iryna\./);
+  assert.match(en, /How lessons work/);
+
+  // Прибрати сертифікат в адмінці.
+  const edit = (await admin.request(`/admin/teachers/${id}`)).text;
+  const src = edit.match(/name="remove_certs" value="([^"]+)"/)[1];
+  const fd2 = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd2.append(k, v);
+  fd2.append('remove_certs', src);
+  await fetch(`${site.base}/admin/teachers/${id}`, { method: 'POST', body: fd2, headers: { cookie: cookie(admin) }, redirect: 'manual' });
+  assert.doesNotMatch((await guest.request(`/teachers/${id}`)).text, /class="cert"/);
+  assert.equal((await guest.request(src)).status, 404, 'файл видалено');
+});
+
+test('адмін додає новий предмет: створюється прихованим; зайняті адреси не дозволені', async () => {
+  const bad = await admin.request('/admin/subjects-new', { method: 'POST', form: { slug: 'teachers', name_uk: 'Х', name_en: 'X' } });
+  assert.equal(bad.status, 400);
+  const ok = await admin.request('/admin/subjects-new', { method: 'POST', form: { slug: 'german', name_uk: 'Німецька мова', name_en: 'German' } });
+  assert.equal(ok.status, 302);
+  assert.match(plain((await admin.request('/admin/subjects')).text), /Німецька мова/);
+  assert.equal((await makeBrowser(site.base).request('/german')).status, 404, 'до активації сторінки немає');
+});

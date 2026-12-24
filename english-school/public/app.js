@@ -296,3 +296,17 @@ document.querySelectorAll('[data-review-form]').forEach((form) => {
   form.elements.kind.addEventListener('change', sync);
   sync();
 });
+
+// Сертифікати: збільшення в модальному вікні (без JavaScript — відкривається у новій вкладці).
+(() => {
+  const dialog = document.querySelector('[data-zoom-dialog]');
+  if (!dialog || typeof dialog.showModal !== 'function') return;
+  const img = dialog.querySelector('img');
+  document.querySelectorAll('[data-zoom]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    img.src = a.href;
+    img.alt = a.querySelector('img')?.alt || '';
+    dialog.showModal();
+  }));
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+})();

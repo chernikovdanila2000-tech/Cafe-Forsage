@@ -56,6 +56,11 @@ db.sessions.cleanup();
     db.db.prepare("UPDATE teachers SET name = 'Олександра', role = '2 роки досвіду · B2', about = 'Працюю лише з дітьми.' WHERE name = 'Олександра Ленгер'").run();
     db.settings.save({ 'migration.teacher-card-uk': '1' });
   }
+  // Профілі Івана й Олександри (дані від школи, грудень 2026) — один раз; далі редагуються в адмінці.
+  if (!saved['migration.teacher-profiles-2026-12']) {
+    require('./teacher-profiles-2026-12')(db);
+    db.settings.save({ 'migration.teacher-profiles-2026-12': '1' });
+  }
 }
 
 const app = express();
@@ -280,7 +285,13 @@ function teacherCards(all = false) {
   return db.teachers.all().filter((card) => all || !card.hidden).map((card) => {
     const account = accounts.find((a) => a.id === card.user_id) || (!card.user_id && accounts.find((a) => norm(a.name) === norm(card.name)));
     const hasSchedule = account ? Object.keys(db.schedule.get(account.id)).length > 0 : false;
-    return { ...card, account: account || null, hasSchedule, accountId: hasSchedule ? account.id : null, reviewCount: reviewCounts.get(card.id) || 0 };
+    const accountId = hasSchedule ? account.id : null;
+    return {
+      ...card, account: account || null, hasSchedule, accountId, reviewCount: reviewCounts.get(card.id) || 0,
+      subjectList: account ? db.subjects.ofTeacher(account.id).map((x) => db.subjects.get(x)).filter((x) => x && x.active) : [],
+      nextSlots: accountId ? slots.free(accountId, 30).flatMap((d) => d.times.map((time) => ({ date: d.date, time }))).slice(0, 3) : [],
+      certList: db.teachers.certs(card),
+    };
   });
 }
 
@@ -308,22 +319,18 @@ app.get('/:slug([a-z][a-z0-9-]{1,19})', (req, res, next) => {
   res.send(pages.subjectPage(ctx(req), { subject: s, teachers: list, preview }));
 });
 
-// Список викладачів із фільтрами за предметом і віком учнів.
+// Список викладачів: усі одразу, без фільтрів.
 app.get('/teachers', (req, res) => {
-  const subjects = db.subjects.visible();
-  const subject = subjects.some((x) => x.slug === req.query.subject) ? req.query.subject : (subjects.length > 1 ? '' : 'english');
-  const list = teacherCards()
-    .filter((c) => !subject || (c.account ? db.subjects.teaches(c.account.id, subject) : subject === 'english'));
-  res.send(pages.teachersPage(ctx(req), { teachers: list, subject, subjects }));
+  // Викладач, який веде лише приховані предмети (напр. математику до активації), не показується.
+  res.send(pages.teachersPage(ctx(req), { teachers: teacherCards().filter((c) => !c.account || c.subjectList.length) }));
 });
 
 // Профіль викладача. Прихований — лише для адміністратора (попередній перегляд).
 app.get('/teachers/:id(\\d+)', (req, res) => {
   const card = teacherCards(true).find((c) => c.id === Number(req.params.id));
   if (!card || (card.hidden && !req.user?.is_admin)) return notFound(req, res);
-  const subjects = card.account ? db.subjects.ofTeacher(card.account.id).map((x) => db.subjects.get(x)).filter((x) => x && x.active) : [];
   res.send(pages.teacherProfile(ctx(req), {
-    card, reviews: db.reviews.ofTeacher(card.id), slots: card.accountId ? slots.free(card.accountId, 30) : [], subjects,
+    card, reviews: db.reviews.ofTeacher(card.id), slots: card.accountId ? slots.free(card.accountId, 30) : [],
   }));
 });
 
@@ -1222,6 +1229,20 @@ const renderSubjects = (req, res, error) => {
   res.status(error ? 400 : 200).send(adminPages.adminSubjects(ctx(req), { subjects: db.subjects.all(), teachersBySubject, counts: adminCounts(), error }));
 };
 admin.get('/subjects', (req, res) => renderSubjects(req, res));
+// Адреси, які вже зайняті сторінками сайту, — не можна взяти для предмета.
+const RESERVED_PATHS = ['admin', 'teacher', 'teachers', 'trial', 'progress', 'dashboard', 'account', 'login', 'logout', 'register', 'pay', 'checkout',
+  'orders', 'book', 'bookings', 'schedule', 'offer', 'privacy', 'thanks', 'request', 'health', 'uploads', 'lang', 'kids', 'teens', 'adults', 'nmt',
+  'advent', 'english', 'robots', 'sitemap', 'favicon', 'og', 'payment', 'reviews', 'password', 'verify', 'forgot', 'verify-phone'];
+admin.post('/subjects-new', (req, res) => {
+  const slug = String(req.body.slug || '').trim().toLowerCase();
+  const nameUk = field(req.body.name_uk, 60);
+  const nameEn = field(req.body.name_en, 60);
+  if (!/^[a-z][a-z0-9-]{1,19}$/.test(slug) || RESERVED_PATHS.includes(slug)) return renderSubjects(req, res, 'Адреса сторінки: латинські літери, цифри й дефіс (2–20 символів), не зайнята іншою сторінкою.');
+  if (db.subjects.get(slug)) return renderSubjects(req, res, 'Предмет з такою адресою вже є.');
+  if (!nameUk || !nameEn) return renderSubjects(req, res, 'Вкажіть назву українською й англійською.');
+  db.subjects.create({ slug, name_uk: nameUk, name_en: nameEn });
+  res.redirect('/admin/subjects?msg=admin.saved');
+});
 admin.post('/subjects/:slug', (req, res) => {
   const s = db.subjects.get(req.params.slug);
   if (!s) return notFound(req, res);
@@ -1433,13 +1454,18 @@ const upload = multer({
     destination: db.UPLOADS_DIR,
     filename: (req, file, cb) => cb(null, `${crypto.randomBytes(12).toString('hex')}${PHOTO_TYPES[file.mimetype]}`),
   }),
-  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 60 },
+  limits: { fileSize: 3 * 1024 * 1024, files: 5, fields: 80 },
   fileFilter: (req, file, cb) => cb(null, Boolean(PHOTO_TYPES[file.mimetype])),
-}).single('photo');
+}).fields([{ name: 'photo', maxCount: 1 }, { name: 'cert_files', maxCount: 4 }]);
 
 function withPhoto(req, res, next) {
   upload(req, res, (err) => {
-    if (err) return res.redirect('/admin/teachers?msg=admin.photoError');
+    if (err) {
+      for (const f of Object.values(req.files || {}).flat()) fs.rm(f.path, { force: true }, () => {});
+      return res.redirect('/admin/teachers?msg=admin.photoError');
+    }
+    req.file = (req.files && req.files.photo && req.files.photo[0]) || undefined;
+    req.certFiles = (req.files && req.files.cert_files) || [];
     next();
   });
 }
@@ -1466,11 +1492,15 @@ const teacherInput = (req, current = {}) => ({
     education: field(req.body.education, 300), certificates: field(req.body.certificates, 600), specialization: field(req.body.specialization, 300),
     ages: list(req.body.ages).filter((a) => pages.AGES.includes(a)).join(','), method: field(req.body.method, 1500),
     video_url: /^https:\/\/\S+$/i.test(field(req.body.video_url, 300)) ? field(req.body.video_url, 300) : '',
+    student_levels: field(req.body.student_levels, 40), bio: field(req.body.bio, 2000), audience: field(req.body.audience, 1500),
+    lessons_info: field(req.body.lessons_info, 2000), photo_pos: ['top', 'center', 'bottom'].includes(req.body.photo_pos) ? req.body.photo_pos : '',
   },
+  en: Object.fromEntries(db.teachers.EN_FIELDS.map((k) => [k, field(req.body[`en_${k}`], 2000)])),
 });
 
 const teacherEditData = (card) => ({
-  card, accounts: db.users.teachers(), subjects: db.subjects.all(),
+  card: card && card.id ? { ...card, certList: db.teachers.certs(card), enObj: (() => { try { return JSON.parse(card.en || '{}'); } catch { return {}; } })() } : card,
+  accounts: db.users.teachers(), subjects: db.subjects.all(),
   teacherSubjects: card && card.user_id ? db.subjects.ofTeacher(card.user_id) : ['english'],
   links: card && card.id ? db.teachers.links(card.id) : {}, counts: adminCounts(),
 });
@@ -1491,6 +1521,7 @@ function saveTeacher(req, res, current) {
   const input = teacherInput(req, current || {});
   const again = (error) => {
     if (req.file) removePhoto(input.photo);
+    for (const f of req.certFiles || []) removePhoto(`/uploads/${f.filename}`);
     res.status(400).send(adminPages.adminTeacherEdit(ctx(req), { ...teacherEditData({ ...(current || {}), ...input.profile, name: input.name, role: input.role, about: input.about }), error }));
   };
   if (!input.name) return again('Вкажіть ім’я викладача.');
@@ -1512,6 +1543,15 @@ function saveTeacher(req, res, current) {
     id = db.teachers.create(input);
   }
   db.teachers.updateProfile(id, input.profile);
+  db.teachers.setEn(id, input.en);
+  // Сертифікати: прибрані — видаляємо файли, нові — додаємо в кінець (не більше 6).
+  const removeList = [].concat(req.body.remove_certs || []).map(String);
+  const kept = db.teachers.certs(current || {}).filter((src) => !removeList.includes(src));
+  db.teachers.certs(current || {}).filter((src) => removeList.includes(src)).forEach(removePhoto);
+  const added = (req.certFiles || []).map((f) => `/uploads/${f.filename}`);
+  const all = [...kept, ...added];
+  all.slice(6).forEach(removePhoto);
+  db.teachers.setCerts(id, all.slice(0, 6));
   db.teachers.setHidden(id, req.body.hidden === '1');
   if (input.userId) {
     const chosen = list(req.body.subjects).filter((x) => db.subjects.get(x));

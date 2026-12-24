@@ -148,6 +148,7 @@ addColumn('reviews', 'user_id', 'INTEGER');
 addColumn('reviews', 'status', "TEXT NOT NULL DEFAULT 'published'");
 // Типи відгуків: text — текст, screenshot — скриншот листування, video — відео, story — історія прогресу (до / після),
 // photo — фото з уроку (лише з письмовою згодою учня або батьків: consent = 1).
+for (const [col, def] of [['student_levels', 'TEXT'], ['bio', 'TEXT'], ['audience', 'TEXT'], ['lessons_info', 'TEXT'], ['photo_pos', 'TEXT'], ['certs', 'TEXT'], ['en', 'TEXT']]) addColumn('teachers', col, def);
 addColumn('reviews', 'kind', "TEXT NOT NULL DEFAULT 'text'");
 addColumn('reviews', 'image', 'TEXT');
 addColumn('reviews', 'video_url', 'TEXT');
@@ -759,7 +760,20 @@ const teachers = {
     return db.prepare('SELECT * FROM teachers WHERE id = ?').get(id);
   },
   // Повний профіль (поля, які вносить адміністратор).
-  PROFILE: ['english_level', 'level_proof', 'experience', 'education', 'certificates', 'specialization', 'ages', 'method', 'video_url'],
+  PROFILE: ['english_level', 'level_proof', 'experience', 'education', 'certificates', 'specialization', 'ages', 'method', 'video_url',
+    'student_levels', 'bio', 'audience', 'lessons_info', 'photo_pos'],
+  // Тексти профілю англійською (JSON) і зображення сертифікатів (JSON-масив шляхів).
+  EN_FIELDS: ['name', 'role', 'about', 'level_proof', 'experience', 'education', 'certificates', 'specialization', 'method', 'bio', 'audience', 'lessons_info'],
+  setEn(id, obj) {
+    const clean = Object.fromEntries(Object.entries(obj || {}).filter(([k, v]) => this.EN_FIELDS.includes(k) && v));
+    db.prepare('UPDATE teachers SET en = ? WHERE id = ?').run(Object.keys(clean).length ? JSON.stringify(clean) : null, id);
+  },
+  certs(card) {
+    try { const list = JSON.parse((card && card.certs) || '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x.startsWith('/uploads/')) : []; } catch { return []; }
+  },
+  setCerts(id, list) {
+    db.prepare('UPDATE teachers SET certs = ? WHERE id = ?').run(list.length ? JSON.stringify(list.slice(0, 6)) : null, id);
+  },
   updateProfile(id, f) {
     const cols = this.PROFILE;
     db.prepare(`UPDATE teachers SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`)
@@ -801,6 +815,11 @@ const subjects = {
   },
   get(slug) {
     return db.prepare('SELECT * FROM subjects WHERE slug = ?').get(String(slug || ''));
+  },
+  // Новий предмет з адмінки (прихований, доки адміністратор не задасть ціну й не активує).
+  create({ slug, name_uk, name_en }) {
+    const pos = db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM subjects').get().p;
+    db.prepare('INSERT INTO subjects (slug, name_uk, name_en, active, position) VALUES (?, ?, ?, 0, ?)').run(slug, name_uk, name_en, pos);
   },
   update(slug, f) {
     db.prepare(`UPDATE subjects SET name_uk = ?, name_en = ?, active = ?, price_single = ?, pack_lessons = ?, pack_price = ?, teacher_pay = ?,
