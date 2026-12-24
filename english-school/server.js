@@ -241,7 +241,7 @@ app.get('/robots.txt', (req, res) => {
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const pagesList = ['/', '/trial', '/teachers', '/kids', '/teens', '/adults', '/nmt', '/progress', '/offer', '/privacy',
+  const pagesList = ['/', '/trial', '/teachers', '/progress', '/offer', '/privacy',
     ...db.subjects.visible().filter((x) => x.slug !== 'english').map((x) => `/${x.slug}`),
     ...teacherCards().map((c) => `/teachers/${c.id}`)];
   // Кожна сторінка — українською й англійською (?lang=en), з xhtml:link hreflang.
@@ -295,14 +295,8 @@ app.get('/', (req, res) => {
 
 app.get('/advent', (req, res) => res.send(views.advent(ctx(req))));
 
-// Сторінки напрямів: діти, підлітки, дорослі, НМТ.
-app.get(['/kids', '/teens', '/adults', '/nmt'], (req, res) => {
-  const slug = req.path.slice(1);
-  const list = teacherCards().filter((c) => pages.agesOf(c).includes(slug));
-  const ids = new Set(list.map((c) => c.id));
-  const reviews = db.reviews.published().filter((r) => ids.has(r.teacher_id));
-  res.send(pages.directionPage(ctx(req), { slug, teachers: list, reviews }));
-});
+// Окремих сторінок напрямів більше немає — старі посилання ведуть на головну.
+app.get(['/kids', '/teens', '/adults', '/nmt'], (req, res) => res.redirect(301, '/'));
 
 // Сторінка предмета (не англійська): /math тощо. Прихований предмет бачить лише адміністратор.
 app.get('/:slug([a-z][a-z0-9-]{1,19})', (req, res, next) => {
@@ -318,11 +312,9 @@ app.get('/:slug([a-z][a-z0-9-]{1,19})', (req, res, next) => {
 app.get('/teachers', (req, res) => {
   const subjects = db.subjects.visible();
   const subject = subjects.some((x) => x.slug === req.query.subject) ? req.query.subject : (subjects.length > 1 ? '' : 'english');
-  const age = pages.AGES.includes(req.query.age) ? req.query.age : '';
   const list = teacherCards()
-    .filter((c) => !subject || (c.account ? db.subjects.teaches(c.account.id, subject) : subject === 'english'))
-    .filter((c) => !age || pages.agesOf(c).includes(age));
-  res.send(pages.teachersPage(ctx(req), { teachers: list, age, subject, subjects }));
+    .filter((c) => !subject || (c.account ? db.subjects.teaches(c.account.id, subject) : subject === 'english'));
+  res.send(pages.teachersPage(ctx(req), { teachers: list, subject, subjects }));
 });
 
 // Профіль викладача. Прихований — лише для адміністратора (попередній перегляд).

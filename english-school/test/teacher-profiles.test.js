@@ -53,8 +53,6 @@ test('адмін створює профіль з акаунтом виклад�
 
   const all = plain((await guest.request('/teachers')).text);
   assert.match(all, /Марта/);
-  assert.doesNotMatch(plain((await guest.request('/teachers?age=adults')).text), /Марта/, 'фільтр за віком');
-  assert.match(plain((await guest.request('/teachers?age=kids')).text), /Марта/);
   assert.match(plain((await guest.request('/trial')).text), /Марта/, 'у записі на пробний');
 
   // Учень записується — після цього видалити викладача не можна, лише приховати.

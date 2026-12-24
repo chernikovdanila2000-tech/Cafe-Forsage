@@ -39,7 +39,7 @@ test('ставка викладача не показується клієнта
   assert.match(home, /Індивідуальне заняття 55 хв 350 ₴/);
   assert.match(home, /2\s550 ₴/);
   assert.doesNotMatch(home, /175/);
-  assert.doesNotMatch(plain((await makeBrowser(site.base).request('/kids')).text), /175/);
+  assert.doesNotMatch(plain((await makeBrowser(site.base).request('/teachers')).text), /175/);
 });
 
 test('активація математики: сторінка, запис із вибором предмета, викладач математики, оплата 500 ₴', async () => {
