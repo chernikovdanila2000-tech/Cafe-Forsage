@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkwell у Threads</title>
+<meta name="claude:search" content="Пакет переоформлення Threads-акаунта онлайн-школи англійської Inkwell: макет профілю, ім'я, 10 варіантів опису, аватарки, шлях до запису, тон бренду, рубрики, 3 закріплені й 15 перших публікацій з кнопками копіювання. Лавандово-сливовий стиль, схожий на бренд-бук.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f3,#1d1521);--card:light-dark(#fff,#291e2e);--ink:light-dark(#3a2840,#efe7f5);--soft:light-dark(#5e5066,#c9bcd3);--line:light-dark(#e8e1ea,#3d3044);--lav:light-dark(#d9cbea,#4a3a5c);--acc:light-dark(#63518d,#c7b3ee);--plum:#3a2840;--ok:light-dark(#3f7d5c,#8fd1ad);--bad:light-dark(#a3433b,#f0a49b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;line-height:1.05;margin:0 0 .4em;font-weight:700}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(30px,4.5vw,42px)}h3{font-size:24px}
+p{margin:0 0 .8em}a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:56px 0;border-top:1px solid var(--line)}
+.lead{font-size:18px;color:var(--soft);max-width:62ch}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto;display:flex;gap:6px;padding:10px 20px;max-width:1240px;margin:0 auto;scrollbar-width:none}
+.scroll a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px;border:1px solid var(--line)}
+.scroll a:hover{border-color:var(--acc)}
+@media(min-width:900px){html{scroll-padding-top:72px}}
+.hero{background:var(--plum);color:#efe7f5;border:0;padding:56px 0 64px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:48px;align-items:center}
+.hero h1{color:#fff}.hero .lead{color:#d9cbea}
+.hero ol{margin:18px 0 0;padding-left:20px;color:#e4d9ef}.hero li{margin-bottom:6px}
+.note{font-size:14px;color:#c9bcd3;border-left:3px solid #b9a5de;padding:4px 0 4px 12px;margin-top:20px}
+.phone{background:#fff;color:#111;border-radius:28px;padding:22px 20px;box-shadow:0 30px 60px -20px rgba(0,0,0,.5);font-family:system-ui,-apple-system,sans-serif}
+.ph-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ph-name{font-size:24px;font-weight:700;line-height:1.2}
+.ph-user{font-size:15px;margin-top:2px}.ph-user span{background:#f0f0f0;color:#777;font-size:12px;border-radius:999px;padding:2px 8px;margin-left:6px}
+.ph-top svg{width:72px;height:72px;flex:none}
+.ph-bio{font-size:15px;line-height:1.4;margin:14px 0 8px;white-space:pre-line}
+.ph-link{font-size:14px;color:#0a5bd4;font-weight:600}
+.ph-meta{font-size:14px;color:#999;margin-top:6px}
+.ph-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.ph-btns div{border:1px solid #ddd;border-radius:10px;text-align:center;font-weight:600;font-size:14px;padding:8px}
+.ph-tabs{display:flex;border-bottom:1px solid #eee;font-size:14px;font-weight:600;color:#999}.ph-tabs div{flex:1;text-align:center;padding:8px 0}.ph-tabs div:first-child{color:#111;border-bottom:1px solid #111}
+.ph-post{padding-top:12px;font-size:14px;line-height:1.4}.ph-post b{font-size:14px}.ph-post .pin{color:#999;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.copy{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
+button{font:600 14px Manrope,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--acc);background:transparent;color:var(--acc);cursor:pointer}
+button:hover{background:var(--acc);color:var(--bg)}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.count{font-size:13px;color:var(--soft)}.count.over{color:var(--bad);font-weight:700}
+.txt{white-space:pre-line;font-size:15.5px}
+.best{border:2px solid var(--acc)}
+.tag{display:inline-block;font-size:13px;font-weight:700;color:var(--acc);background:var(--lav);border-radius:999px;padding:3px 10px;margin-bottom:10px}
+.bios{counter-reset:b;display:grid;gap:10px;padding:0;margin:0;list-style:none}
+.bios li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.bios li.best{border:2px solid var(--acc)}
+.bios .count{grid-column:1}
+.avs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:18px}
+.avs figure{margin:0;text-align:center}.avs svg{width:150px;height:150px;display:block;margin:0 auto 12px}
+.avs .mini{display:flex;gap:10px;justify-content:center;margin-bottom:10px}.avs .mini svg{width:36px;height:36px;margin:0}.avs .mini svg+svg{width:24px;height:24px;align-self:center}
+.path{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;counter-reset:s;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.path div{padding:20px;border-left:1px solid var(--line)}.path div:first-child{border-left:0}
+.path b{display:block;font-family:'Cormorant Garamond',serif;font-size:22px;line-height:1.15;margin-bottom:6px}
+.path span{font-size:14px;color:var(--soft)}
+code{overflow-wrap:anywhere;font-size:14px;background:var(--lav);padding:2px 6px;border-radius:6px}
+.tov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px;font-size:14.5px}
+.pair div{border-radius:12px;padding:12px}.pair .no{background:light-dark(#f8e4e1,#3d2420)}.pair .yes{background:light-dark(#e5f1ea,#1f3529)}
+.pair small{display:block;font-weight:700;margin-bottom:4px}
+ul.clean{padding-left:18px;margin:0}ul.clean li{margin-bottom:6px}
+.rubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.rubs .card h3{margin-bottom:6px}.rubs .card p{font-size:15px;color:var(--soft);margin:0}
+.posts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px}
+.posts .card{display:flex;flex-direction:column}.posts .txt{flex:1}
+.reply{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;font-size:14.5px}
+.reply b{font-size:13px;color:var(--acc)}
+.plan{display:grid;gap:8px}
+.plan div{display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px}
+.plan b{color:var(--acc)}
+.check li{margin-bottom:8px}
+@media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.path div{border-left:0;border-top:1px solid var(--line)}.path div:first-child{border-top:0}}
+@media(max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}.bios li{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Inkwell у Threads: розумна подруга, яка знає англійську</h1>
+      <p class="lead">Профіль, який за 3 секунди пояснює, хто ми, і дає привід лишитися: щодня одна помилка, одна фраза й одна розмова в коментарях. Реклама — лише в закріпленому дописі й у посиланні.</p>
+      <ol>
+        <li>Змініть аватарку, ім'я, опис і посилання (праворуч — як це виглядатиме).</li>
+        <li>Опублікуйте 3 закріплені дописи й закріпіть їх.</li>
+        <li>Далі — 15 дописів, по одному на день, за планом нижче.</li>
+      </ol>
+      <p class="note">Доступу до акаунта в мене немає, тож поточний профіль я не бачив і нічого в ньому не змінював. Усе тут готове до перенесення вручну. Тексти спираються лише на факти про школу, без вигаданих відгуків чи цифр.</p>
+    </div>
+    <div class="phone" aria-label="Макет профілю в Threads">
+      <div class="ph-top">
+        <div><div class="ph-name">Inkwell · англійська онлайн</div><div class="ph-user">inkwell.school<span>threads.net</span></div></div>
+        <span id="ph-av"></span>
+      </div>
+      <div class="ph-bio" id="ph-bio"></div>
+      <div class="ph-link">🔗 inkwell.academy/trial</div>
+      <div class="ph-meta">Підписники</div>
+      <div class="ph-btns"><div>Стежити</div><div>Згадати</div></div>
+      <div class="ph-tabs"><div>Дописи</div><div>Відповіді</div><div>Репости</div></div>
+      <div class="ph-post"><span class="pin">📌 Закріплено</span><br><b>inkwell.school</b><br>Знайомимося. Ми — Inkwell, онлайн-школа англійської. Без «London is the capital», без зубріння таблиць…</div>
+    </div>
+  </div>
+</header>
+
+<nav class="nav"><div class="scroll">
+  <a href="#profile">Профіль</a><a href="#bio">Опис</a><a href="#avatar">Аватарка</a><a href="#path">Шлях до запису</a><a href="#voice">Тон бренду</a><a href="#rubrics">Рубрики</a><a href="#pinned">Закріплені</a><a href="#posts">15 дописів</a><a href="#plan">План</a><a href="#refs">Орієнтири</a>
+</div></nav>
+
+<main>
+<section id="profile"><div class="wrap">
+  <h2>Ім'я та посилання</h2>
+  <p class="lead">Ім'я профілю — те, що шукають. Слово «англійська» поруч із назвою дає змогу знайти нас пошуком, навіть не знаючи назви.</p>
+  <div class="grid2">
+    <div class="card best">
+      <span class="tag">Ім'я профілю · рекомендовано</span>
+      <p class="txt" id="name-main">Inkwell · англійська онлайн</p>
+      <p class="count">Ім'я й нікнейм у Threads беруться з Instagram, тому міняйте ім'я там (Редагувати профіль → Ім'я). Нікнейм @inkwell.school лишається: він уже відомий.</p>
+      <p class="count">Інші варіанти: «Inkwell | English школа», «Inkwell — англійська для дорослих і підлітків».</p>
+      <div class="copy"><span class="count"></span><button data-copy="name-main">Копіювати</button></div>
+    </div>
+    <div class="card">
+      <span class="tag">Посилання</span>
+      <p><b>Головне — «Пробний урок 0 ₴»</b><br><code id="link-main">https://inkwell.academy/trial?utm_source=threads&amp;utm_medium=social&amp;utm_campaign=profile</code></p>
+      <p class="count">Мітки utm потрібні, щоб в адмінці сайту (розділ «Маркетинг») було видно, скільки записів прийшло саме з Threads.</p>
+      <div class="copy"><span></span><button data-copy="link-main">Копіювати</button></div>
+      <p style="margin-top:14px">Якщо Threads дозволяє додати більше посилань:<br>
+      <b>«Написати менеджеру»</b> — <code>https://t.me/Inkwell_sch</code><br>
+      <b>«Наші викладачі»</b> — <code>https://inkwell.academy/teachers?utm_source=threads&amp;utm_medium=social&amp;utm_campaign=profile</code></p>
+    </div>
+  </div>
+</div></section>
+
+<section id="bio"><div class="wrap">
+  <h2>Опис профілю: 10 варіантів</h2>
+  <p class="lead">Обмеження — 150 символів. Найсильніший виділено: він називає біль аудиторії («розумію, але не говорю») і одразу дає дію. Опис у Threads редагується окремо від Instagram.</p>
+  <ol class="bios" id="bios"></ol>
+</div></section>
+
+<section id="avatar"><div class="wrap">
+  <h2>Аватарка: крапля чорнила з тим самим «I»</h2>
+  <p class="lead">Inkwell — це чорнильниця, тож крапля чорнила — природний знак. Курсивне «I» лишається, щоб нас упізнавали ті, хто вже бачив сайт і Instagram. Лавандове тло вирізняється в стрічці, де більшість аватарок — фото або темні логотипи. Я не бачив вашої поточної аватарки. Варіант A — знак із сайту, ймовірно схожий на неї.</p>
+  <div class="avs" id="avs"></div>
+  <p class="count" style="margin-top:14px">Файли 1080×1080 лежать у репозиторії в папці instagram/threads: avatar-b.png — рекомендований. Для впізнаваності поставте ту саму аватарку й в Instagram.</p>
+</div></section>
+
+<section id="path"><div class="wrap">
+  <h2>Від допису до уроку — 4 кроки, без жодної реєстрації</h2>
+  <p class="lead">Ніхто не записується з першого допису. Людина спершу сміється чи впізнає свою помилку, потім заходить у профіль, читає закріплене — і тоді переходить за посиланням.</p>
+  <div class="path">
+    <div><b>Допис у стрічці</b><span>Помилка, фраза чи опитування, які хочеться прокоментувати чи переслати. Без реклами.</span></div>
+    <div><b>Профіль</b><span>Ім'я, опис і аватарка за 3 секунди пояснюють: школа англійської, говорити, пробний 0 ₴.</span></div>
+    <div><b>Закріплені дописи</b><span>Хто ми → спробуй сам (тест) → чому ми. Тут знімаються сумніви.</span></div>
+    <div><b>inkwell.academy/trial</b><span>Обрати викладача й час, лишити телефон — хвилина. Менеджер пише в месенджер.</span></div>
+  </div>
+  <ul class="clean" style="margin-top:20px">
+    <li>На кожен коментар із питанням відповідайте того ж дня. У Threads охоплення росте від розмов у коментарях.</li>
+    <li>Посилання не вставляйте в кожен допис: лише в закріпленому «Чим ми відрізняємося» та в сторіз Instagram. В інших дописах достатньо «посилання в профілі».</li>
+    <li>Хто пише в особисті «скільки коштує» — одразу ціни й посилання на пробний урок, без «напишіть у Direct».</li>
+  </ul>
+</div></section>
+
+<section id="voice"><div class="wrap">
+  <h2>Тон бренду: подруга з C1, а не вчителька з указкою</h2>
+  <p class="lead">Inkwell говорить як розумна подруга, яка добре знає англійську: пояснює коротко, жартує з ситуації, а не з людини, і ніколи не соромить за помилки. Помилка в нас — клякса: буває в усіх, витирається легко.</p>
+  <div class="tov" id="tov"></div>
+  <div class="card" style="margin-top:18px">
+    <h3>Правила письма</h3>
+    <ul class="clean">
+      <li>Звертаємося на «ви» в описі й закріплених, у звичайних дописах — живо й без канцеляриту. Звертання до всіх: «ви», без «друзі» й «дорогі підписники».</li>
+      <li>Перше речення — гачок: помилка, питання або несподіване твердження. Ніяких «Сьогодні поговоримо про…».</li>
+      <li>Один допис — одна думка. До 500 символів, переважно до 300.</li>
+      <li>Англійська завжди правильна і з перекладом. Ми школа: одна наша помилка коштує більше, ніж десять вдалих дописів.</li>
+      <li>Емодзі — не більше одного на допис. Фірмовий знак — 🖋 у кінці рубрик.</li>
+      <li>Не пишемо: «Англійська — ключ до успіху», «Відкрий світ можливостей», «Навчайся легко», «Доведемо до результату», «Ми — команда професіоналів», «Поспішайте, місць обмаль».</li>
+      <li>Ніяких вигаданих цифр, відгуків чи результатів. Хочемо доказ — показуємо реальний відгук із дозволом учня.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="rubrics"><div class="wrap">
+  <h2>Фірмові рубрики</h2>
+  <p class="lead">Сталі назви, щоб люди впізнавали допис ще до того, як дочитали. Назва — завжди першим рядком.</p>
+  <div class="rubs" id="rubs"></div>
+</div></section>
+
+<section id="pinned"><div class="wrap">
+  <h2>Три закріплені дописи</h2>
+  <p class="lead">Опублікуйте їх у такому порядку, а закріпіть так, щоб першим ішов «Знайомимося». Для тесту одразу додайте першу відповідь із поясненням, що відповіді будуть завтра. Відповіді опублікуйте наступного дня.</p>
+  <div class="posts" id="pins"></div>
+</div></section>
+
+<section id="posts"><div class="wrap">
+  <h2>Перші 15 дописів</h2>
+  <p class="lead">Чергуйте рубрики, щоб профіль не виглядав одноманітним. Кількість символів поруч із кнопкою: Threads обмежує допис 500 символами. Опитування — це вбудована функція Threads: варіанти вводяться окремо.</p>
+  <div class="posts" id="list"></div>
+</div></section>
+
+<section id="plan"><div class="wrap">
+  <h2>План на перші 3 тижні</h2>
+  <p class="lead">Один допис на день і 15–20 хвилин відповідей у коментарях. Найкращий час публікації подивіться через тиждень у статистиці Threads — я не знаю вашої аудиторії, тому не вигадую години.</p>
+  <div class="plan" id="planlist"></div>
+</div></section>
+
+<section id="refs"><div class="wrap">
+  <h2>На що орієнтуватися</h2>
+  <p class="lead">Акаунти конкурентів у Threads я зараз переглянути не можу, тому порівняння з конкретними сторінками немає. Нижче — підходи, які загалом працюють в освітніх брендів у соцмережах.</p>
+  <div class="grid2">
+    <div class="card"><h3>Що беремо</h3><ul class="clean check">
+      <li><b>Характер, а не каталог.</b> Найупізнаваніші освітні бренди (наприклад, Duolingo) запам'ятовуються голосом і гумором, а не переліком курсів.</li>
+      <li><b>Інтерактив важливіший за лекції.</b> «Перекладіть», «оберіть», «а ви як кажете?» збирають коментарі, а коментарі дають охоплення.</li>
+      <li><b>Серійність.</b> Сталі рубрики привчають людей повертатися.</li>
+      <li><b>Обличчя.</b> Справжні викладачі з іменами викликають більше довіри, ніж «наша команда».</li>
+    </ul></div>
+    <div class="card"><h3>Чого уникаємо</h3><ul class="clean check">
+      <li>Дописів-картинок «10 слів про погоду» без контексту — їх гортають, не читаючи.</li>
+      <li>«Знижка до кінця тижня» в кожному другому дописі.</li>
+      <li>Сміху з учнів і порівнянь «ви говорите як…».</li>
+      <li>Чужих кадрів із серіалів і пісень без прав — пишемо фрази своїми прикладами.</li>
+    </ul></div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>Що перевірити в поточному профілі перед переоформленням</h3>
+    <ul class="clean check">
+      <li>Чи немає старих дописів, які суперечать новому тону (реклама, ціни, що змінилися, шаблонні фрази). Їх краще архівувати.</li>
+      <li>Чи збігаються аватарка й ім'я з Instagram.</li>
+      <li>Чи працює посилання і веде на /trial, а не на головну.</li>
+      <li>Хто відповідає на коментарі й особисті повідомлення та як швидко.</li>
+    </ul>
+  </div>
+</div></section>
+</main>
+
+<script>
+{
+const AV = {
+  a: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#3a2840"/><text x="50" y="69" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="54" text-anchor="middle" fill="#ece3f5">I</text></svg>',
+  b: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#d9cbea"/><path d="M50 9 C43 20 21 42 21 61 a29 29 0 0 0 58 0 C79 42 57 20 50 9Z" fill="#3a2840"/><text x="50" y="79" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="52" text-anchor="middle" fill="#fbf8f3">I</text></svg>',
+  c: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#3a2840"/><path d="M50 9 C43 20 21 42 21 61 a29 29 0 0 0 58 0 C79 42 57 20 50 9Z" fill="#b9a5de"/><text x="50" y="79" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="52" text-anchor="middle" fill="#3a2840">I</text></svg>',
+};
+const AVTXT = [
+  ['a', 'A · поточний знак', 'Знак із сайту. Охайний, але в стрічці зливається з іншими темними аватарками.'],
+  ['b', 'B · крапля чорнила · рекомендовано', 'Лавандове тло — фірмовий колір, помітний у стрічці. Крапля пояснює назву Inkwell, «I» зберігає впізнаваність.'],
+  ['c', 'C · темний варіант', 'Та сама ідея на сливовому тлі. Добрий варіант, якщо хочеться стриманіше.'],
+];
+
+const BEST = 0;
+const BIOS = [
+  'Для тих, хто «розуміє, але не говорить».\nАнглійська онлайн: 1:1, пари, групи, Speaking Club.\nПерший урок — 0 ₴ ↓',
+  'Англійська, яку розумієш, а не вгадуєш.\nОнлайн: 1:1, у парі, у групі, Speaking Club.\nПробний урок — безкоштовно ↓',
+  'Пишемо про англійську так, як говоримо на уроках: коротко, чесно, з гумором.\nПробний урок — 0 ₴ ↓',
+  'Тут помилки виправляють без осуду.\nОнлайн-школа англійської Inkwell.\nПробний урок: 30 хв, 0 ₴ ↓',
+  'Клякси в англійській — наша спеціальність.\nВиправляємо онлайн: 1:1, у парі, у групі.\nПерший урок безкоштовно ↓',
+  'Англійська без «London is the capital».\nОнлайн-уроки · Speaking Club\nПробний урок — 0 ₴ ↓',
+  'Щодня — одна помилка, одна фраза й одна причина заговорити.\nInkwell, онлайн-школа англійської ↓',
+  'Школа англійської, де більшу частину уроку говорите ви.\n1:1, пари, групи, Speaking Club.\nПерший урок — наш ↓',
+  'Англійська для підлітків, студентів і дорослих.\nБез зубріння — з розмовою.\nПробний урок 0 ₴ ↓',
+  'Ставимо крапки над i в англійській 🖋\nОнлайн-уроки й Speaking Club.\nПерший урок безкоштовно ↓',
+];
+
+const TOV = [
+  ['Розумна, не зверхня', 'Знаємо англійську глибоко, але пояснюємо так, ніби розповідаємо подрузі за кавою.', 'Згідно з правилами граматики, у даному випадку необхідно використовувати Present Perfect.', 'Present Perfect — це «результат зараз». Загубив ключі й досі не знайшов? I\'ve lost my keys.'],
+  ['Іронічна, не саркастична', 'Жартуємо з ситуацій і з самої англійської, але ніколи — з людини, яка помилилась.', 'Якщо ви досі кажете «I am agree», вам терміново на курси.', '«I am agree» каже пів країни, і це нормально. Але agree — дієслово, тож просто: I agree.'],
+  ['Конкретна, не пафосна', 'Замість обіцянок — факти: що буде на уроці, скільки триває, скільки коштує.', 'Ми допоможемо вам досягти мовних висот і відкрити нові горизонти.', 'Перший урок — 30 хвилин: визначимо рівень, поговоримо про мету й складемо план. Безкоштовно.'],
+  ['Жива, не шаблонна', 'Короткі речення, розмовні слова, питання до читача. Пишемо так, як говоримо.', 'Шановні підписники! Пропонуємо вашій увазі добірку корисних виразів.', 'Три фрази, щоб ввічливо не погодитися з босом. Третя — наша улюблена.'],
+];
+
+const RUBS = [
+  ['Клякса дня', 'Одна типова помилка українців, чому вона виникає і як правильно. Без осуду: клякси бувають у всіх. Фірмова рубрика, яка пояснює назву Inkwell.'],
+  ['Перекладіть, якщо зможете', 'Ідіома, фраза чи ситуація — читачі перекладають у коментарях, відповідь наступного дня. Головне джерело коментарів.'],
+  ['Слова, яких бракує', 'Українські слова, яких немає в англійській, і навпаки: доба, окріп, позавчора. Такі дописи пересилають друзям.'],
+  ['Як сказати, щоб не образити', 'Ввічливі фрази для роботи, листів і переписок: відмовити, не погодитися, нагадати про дедлайн.'],
+  ['Пастки перекладу', 'Хибні друзі перекладача: accurate ≠ акуратний. Коротко, з прикладами.'],
+  ['Граматика за 20 секунд', 'Одне правило, пояснене так, щоб зрозуміти з першого прочитання. Без таблиць.'],
+  ['Inkwell зсередини', 'Справжні викладачі, як проходять уроки, Speaking Club. Лише реальні люди й факти. Раз на тиждень, не частіше.'],
+];
+
+const PINS = [
+  ['Знайомство зі школою', 'Знайомимося. Ми — Inkwell, онлайн-школа англійської.\n\nБез «London is the capital», без зубріння таблиць і без викладачів, які зітхають, коли ви помиляєтеся.\n\nЩо в нас є:\n— заняття 1:1, у парі, у групі та Speaking Club\n— 55 хвилин, де більшу частину часу говорите ви\n— перший урок 30 хвилин безкоштовно: визначимо рівень і складемо план\n\nТут пишемо про англійську так, як говоримо на уроках: коротко, по-людськи й іноді з іронією.\n\nПідписуйтеся, якщо хочете розуміти англійську, а не вгадувати 🖋', ''],
+  ['Вірусний інтерактив', 'Тест на чесність: перекладіть без перекладача.\n\n1. I\'m on the fence.\n2. It\'s not my cup of tea.\n3. Break a leg!\n4. I\'ll sleep on it.\n\nПишіть у коментарях свій переклад і скільки з 4 впевнено знали.\n\nВідповіді — завтра в цьому треді. Не підглядайте в коментарі сусідів 👀', 'Відповіді (опублікувати наступного дня в цьому треді):\n1. Я вагаюся / ще не вирішив.\n2. Це не моє / мені таке не до душі.\n3. Ні пуху ні пера! Кажуть перед виступом чи іспитом.\n4. Подумаю до завтра / переночую з цією думкою.\n\nСкільки вийшло? 4 з 4 — ви точно не новачок. 0 з 4 — теж нормально: саме такі фрази розбираємо на уроках.'],
+  ['Наші переваги', 'Чим ми відрізняємося — без «індивідуального підходу» й «досвідчених фахівців»:\n\n1. Викладача видно до запису: досвід, рівні учнів, вільні години — на сайті.\n2. Пробний урок — не продаж, а 30 хв роботи: рівень, мета, план.\n3. Inkwell Progress: теми, тести й коментарі викладача в одному місці. Батьки бачать прогрес дитини.\n4. Ціна не залежить від мети: 350 ₴ за 55 хв. У парі — 270 ₴, у групі — 200 ₴ з людини.\n5. Запис на пробний урок — без реєстрації, за хвилину.\n\nПосилання в профілі.', ''],
+];
+
+const POSTS = [
+  ['Клякса дня', '«I am agree» — найпопулярніша клякса українців в англійській.\n\nЧому так виходить: ми думаємо «я згоден» і шукаємо, куди поставити «є».\n\nАле agree — дієслово, а не прикметник. Тому просто:\n✔ I agree.\n✔ I don\'t agree. / I disagree.\n\nЯкщо дуже хочеться з am — є I\'m in agreement, але так кажуть хіба що на нарадах 🖋', ''],
+  ['Слова, яких бракує', 'Слова, які англійці не перекладуть одним словом:\n\nдоба — 24 hours / a day and a night\nокріп — boiling water\nпозавчора — the day before yesterday\nпіслязавтра — the day after tomorrow\nзатишно — є cosy, але це трохи не те\n\nЯке українське слово ви б подарували англійській мові?', ''],
+  ['Перекладіть, якщо зможете', 'Ситуація: друг пише «ти де?», а ви ще навіть не вийшли з дому.\n\nЯк англійською сказати «я вже в дорозі»?\n\nВаріанти — в коментарі. Найчесніший переклад теж приймається.', 'Відповідь наступного дня: I\'m on my way! Чесна версія: I\'m leaving in five minutes 😅'],
+  ['Опитування', 'Ви в Києві й ніколи не були в Лондоні. Але колись хочете поїхати. Як правильно сказати, що ви там не бували?\n\n(варіанти — в опитуванні)', 'Варіанти для опитування Threads:\nI haven\'t been to London\nI haven\'t gone to London\nI didn\'t go to London\nI wasn\'t in London\n\nВідповідь у треді наступного дня: I haven\'t been to London. Been to — про досвід: були й повернулися (чи ніколи не були). Gone to — коли людина пішла й досі там.'],
+  ['Як сказати, щоб не образити', 'Як не погодитися з колегою англійською й лишитися в добрих стосунках:\n\n— I see it a bit differently.\n— I\'m not sure I agree. Can we look at the numbers?\n— That\'s a fair point, but…\n\nА «You\'re wrong» залиште для суперечок про піцу з ананасами 🍕', ''],
+  ['Пастки перекладу', 'П\'ять слів, які вдають, що ви їх знаєте:\n\naccurate — точний, а не акуратний\nsympathetic — співчутливий, а не симпатичний\ndecade — десятиліття, а не декада\nfabric — тканина, а не фабрика\nmagazine — журнал, і тут усе чесно 🙂\n\nЯка з цих пасток ловила вас?', ''],
+  ['Граматика за 20 секунд', 'Will чи going to? За 20 секунд:\n\ngoing to — план уже є.\nI\'m going to visit my grandma on Sunday.\n\nwill — вирішили щойно.\n— The phone is ringing!\n— I\'ll get it.\n\nТепер ви знаєте більше, ніж половина підручників пояснює на трьох сторінках 🖋', ''],
+  ['Сезонне · Новий рік', 'Як привітати з Новим роком англійською — і не звучати як листівка 2005 року:\n\nHappy New Year! — класика, завжди працює\nWishing you a calm and happy 2027. — тепло й по-дорослому\nHere\'s to 2027! — як тост\nAll the best for the new year! — для колег\n\nА як ви вітаєте іноземних друзів?', ''],
+  ['Inkwell зсередини', 'Знайомтеся: Іван, викладач англійської в Inkwell.\n\nРівень англійської C1, підтверджений сертифікатом. Працює з дітьми, підлітками й дорослими — від A0 до C1.\n\nНайкраще допомагає тим, хто все розуміє, але не може заговорити: мовний бар\'єр, розмовна англійська, граматика, словниковий запас.\n\nЯкщо це про вас — профіль Івана й вільні години на сайті. Посилання в профілі.', ''],
+  ['Клякса дня', '«Say me, please» — ще одна популярна клякса.\n\nУкраїнською ми і «скажи мені», і «розкажи мені». В англійській різниця є:\n\ntell — коли є кому: Tell me, please.\nsay — коли важливі самі слова: Say «thank you». / She said hello.\n\nЛайфхак: якщо після дієслова йде людина — майже завжди tell 🖋', ''],
+  ['Інтерактив', 'Опишіть свій ранок трьома словами англійською.\n\nНаприклад: coffee, panic, bus.\n\nЯкщо в коментарі буде помилка — м\'яко виправимо. Без червоної ручки.', 'Примітка для команди: на кожен коментар — коротка дружня відповідь, помилку виправляйте лише прикладом правильного варіанта.'],
+  ['Для батьків', 'Як зрозуміти, що викладач підходить дитині, — без тестів:\n\n— дитина не боїться відповідати, навіть коли не впевнена;\n— після уроку може розповісти, що робили;\n— домашнє завдання не перетворюється на сльози;\n— ви бачите, що вивчили, а не лише «все добре».\n\nОстаннє в нас видно в Inkwell Progress: теми, тести й коментарі викладача.', ''],
+  ['Speaking Club', 'Чому говорити англійською страшніше, ніж писати?\n\nБо в листі є час подумати, а в розмові — ні. Мозок шукає ідеальне речення, а співрозмовник уже чекає.\n\nЛікується це лише одним: говорити частіше, там, де за помилки не соромно. Для цього в нас є Speaking Club.\n\nЯка ситуація англійською лякає вас найбільше: дзвінок, співбесіда чи small talk?', 'Факти про Speaking Club (розклад, ціну, рівень) додайте самі. Я їх не знаю, тож у допис не вигадував.'],
+  ['Inkwell зсередини', 'Знайомтеся: Олександра, викладачка англійської в Inkwell.\n\nДва роки викладання. Працює з дітьми, підлітками й дорослими — від A0 до B2.\n\nЇї принцип: англійську треба розуміти, а не заучувати. Тому кожне правило спершу пояснює на прикладах, а нову тему починає, лише коли попередня зрозуміла.\n\nПрофіль і вільні години — на сайті, посилання в профілі.', ''],
+  ['Непопулярна думка', 'Непопулярна думка: Present Perfect не страшний. Його просто погано пояснюють.\n\nУся суть: минуле, яке важливе зараз.\n\nI\'ve lost my keys. — загубив, і досі без ключів.\nI lost my keys yesterday. — була історія, ключі вже, може, знайшлися.\n\nЗгодні чи у вас із Present Perfect особисті рахунки?', ''],
+];
+
+const PLAN = [
+  ['День 1', 'Змінити аватарку, ім\'я, опис і посилання. Опублікувати й закріпити 3 дописи.'],
+  ['День 2', 'Відповіді на тест у закріпленому треді. Допис 1 — «Клякса дня».'],
+  ['Дні 3–7', 'Дописи 2–6. Щодня 15 хвилин відповідей у коментарях.'],
+  ['Дні 8–14', 'Дописи 7–12. Новорічний (8) — опублікуйте до 31 грудня, навіть якщо зміниться порядок.'],
+  ['Дні 15–17', 'Дописи 13–15. Подивитися статистику: які рубрики зібрали найбільше коментарів — їх частіше.'],
+  ['Щотижня', 'Перевіряти в адмінці сайту заявки з джерелом threads.'],
+];
+
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const len = (s) => [...s].length;
+const counter = (s, max) => `<span class="count${len(s) > max ? ' over' : ''}">${len(s)} / ${max}</span>`;
+const $ = (id) => document.getElementById(id);
+
+$('ph-av').innerHTML = AV.b;
+$('ph-bio').textContent = BIOS[BEST];
+
+$('bios').innerHTML = BIOS.map((b, i) => `<li class="${i === BEST ? 'best' : ''}">
+  <div class="txt" id="bio-${i}">${i === BEST ? '<span class="tag">Найсильніший</span>\n' : ''}${esc(b)}</div>
+  <button data-text="${esc(b)}">Копіювати</button>${counter(b, 150)}</li>`).join('');
+
+$('avs').innerHTML = AVTXT.map(([k, t, d]) => `<figure class="card${k === 'b' ? ' best' : ''}">${AV[k]}<div class="mini">${AV[k]}${AV[k]}</div><figcaption><b>${t}</b><p class="count">${d}</p></figcaption></figure>`).join('');
+
+$('tov').innerHTML = TOV.map(([h, d, no, yes]) => `<div class="card"><h3>${h}</h3><p>${d}</p><div class="pair"><div class="no"><small>Не так</small>${esc(no)}</div><div class="yes"><small>А так</small>${esc(yes)}</div></div></div>`).join('');
+
+$('rubs').innerHTML = RUBS.map(([h, d]) => `<div class="card"><h3>${h}</h3><p>${d}</p></div>`).join('');
+
+const postCard = ([tag, text, extra], n) => `<article class="card"><span class="tag">${n ? `${n} · ` : ''}${tag}</span>
+  <div class="txt">${esc(text)}</div>
+  ${extra ? `<div class="reply"><b>Для треду / примітка</b><div class="txt">${esc(extra)}</div></div>` : ''}
+  <div class="copy">${counter(text, 500)}<button data-text="${esc(text)}">Копіювати</button></div></article>`;
+$('pins').innerHTML = PINS.map((p) => postCard(p)).join('');
+$('list').innerHTML = POSTS.map((p, i) => postCard(p, i + 1)).join('');
+$('planlist').innerHTML = PLAN.map(([d, t]) => `<div><b>${d}</b><span>${esc(t)}</span></div>`).join('');
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const text = b.dataset.text ?? ($(b.dataset.copy)?.textContent || '').trim();
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Скопійовано'; }
+  catch { b.textContent = 'Виділіть текст вручну'; }
+  setTimeout(() => { b.textContent = 'Копіювати'; }, 1600);
+});
+}
+</script>
+</body>
+</html>
