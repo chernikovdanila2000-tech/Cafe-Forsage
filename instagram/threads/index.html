@@ -111,7 +111,7 @@ ul.clean{padding-left:18px;margin:0}ul.clean li{margin-bottom:6px}
 </header>
 
 <nav class="nav"><div class="scroll">
-  <a href="#profile">Профіль</a><a href="#bio">Опис</a><a href="#avatar">Аватарка</a><a href="#path">Шлях до запису</a><a href="#voice">Тон бренду</a><a href="#rubrics">Рубрики</a><a href="#pinned">Закріплені</a><a href="#posts">15 дописів</a><a href="#plan">План</a><a href="#refs">Орієнтири</a>
+  <a href="#profile">Профіль</a><a href="#bio">Опис</a><a href="#avatar">Аватарка</a><a href="#path">Шлях до запису</a><a href="#voice">Тон бренду</a><a href="#rubrics">Рубрики</a><a href="#pinned">Закріплені</a><a href="#pov">POV-ідіоми</a><a href="#posts">15 дописів</a><a href="#plan">План</a><a href="#refs">Орієнтири</a>
 </div></nav>
 
 <main>
@@ -201,6 +201,12 @@ ul.clean{padding-left:18px;margin:0}ul.clean li{margin-bottom:6px}
   <h2>Перші 15 дописів</h2>
   <p class="lead">Чергуйте рубрики, щоб профіль не виглядав одноманітним. Кількість символів поруч із кнопкою: Threads обмежує допис 500 символами. Опитування — це вбудована функція Threads: варіанти вводяться окремо.</p>
   <div class="posts" id="list"></div>
+</div></section>
+
+<section id="pov"><div class="wrap">
+  <h2>POV-ідіоми: учень раптом звучить як носій</h2>
+  <p class="lead">Формат, що добре заходить у Threads: короткий POV від імені викладача, ідіома без перекладу й картинка. Переклад — у вашій першій відповіді в треді (2/2): так люди спершу гадають у коментарях. На коментарі відповідайте теж ідіомою, наприклад «My pride and joy».</p>
+  <div class="posts" id="povlist"></div>
 </div></section>
 
 <section id="plan"><div class="wrap">
@@ -306,6 +312,17 @@ const POSTS = [
   ['Непопулярна думка', 'Непопулярна думка: Present Perfect не страшний. Його просто погано пояснюють.\n\nУся суть: минуле, яке важливе зараз.\n\nI\'ve lost my keys. — загубив, і досі без ключів.\nI lost my keys yesterday. — була історія, ключі вже, може, знайшлися.\n\nЗгодні чи у вас із Present Perfect особисті рахунки?', ''],
 ];
 
+const POV = [
+  ['Картинка: величезний шматок торта на маленькій тарілці', 'POV: питаєш учня, як пройшла контрольна, а він замість «bad» каже «I bit off more than I could chew»', 'I bit off more than I could chew — «відкусив більше, ніж зміг прожувати», тобто взяв на себе більше, ніж зміг подужати.\n\nОцінка за контрольну — питання відкрите. За ідіому — 12 🖋'],
+  ['Картинка: равлик, що повзе з усіх сил', 'POV: учень запізнився на 10 хвилин і замість «sorry» каже «Better late than never»', 'Better late than never — «краще пізно, ніж ніколи».\n\nАле в англійській є і продовження: better never late 😌'],
+  ['Картинка: кіт, що лежить на зошитах', 'POV: питаєш, чи зробив він домашку, а він: «Well… I\'ve been meaning to»', 'I\'ve been meaning to — «я давно збирався».\n\nНайчесніша відмовка англійською. Домашку все одно чекаємо 🖋'],
+  ['Картинка: ряд, де паросток крок за кроком стає квіткою (як на вашому прикладі)', 'POV: на першому уроці учень боявся сказати «hello», а тепер на «How are you?» спокійно відповідає «Can\'t complain»', 'Can\'t complain — «не можу поскаржитися», тобто все нормально.\n\nЗвучить як носій, а не як підручник. Сидимо, пишаємося.'],
+  ['Картинка: давньогрецька статуя з розгубленим виразом обличчя', 'POV: пояснюєш Present Perfect утретє, а учень каже «It\'s all Greek to me»', 'It\'s all Greek to me — «для мене це китайська грамота».\n\nУ них грецька, у нас китайська. Пояснили вчетверте — тепер уже не Greek 🤷‍♀️'],
+  ['Картинка: салют або букет, що стає все більшим', 'POV: учень, який пів року казав «I am agree», уперше каже «I couldn\'t agree more»', 'I couldn\'t agree more — «повністю згоден», дослівно «не міг би погодитися більше».\n\nКлякса дня офіційно витерта 🖋'],
+  ['Картинка: людина дивиться у вікно, думками десь далеко', 'POV: питаєш, чому учень мовчить, а він: «Sorry, I was miles away»', 'I was miles away — «вибачте, задумався, був думками десь далеко».\n\nПринаймні думав англійською.'],
+  ['Картинка: маленька хмаринка з дощем над головою', 'POV: учень пише «I\'m feeling a bit under the weather, can we reschedule?», а ти не знаєш, сумувати через перенесений урок чи радіти ідіомі', 'Under the weather — «нездужаю, погано почуваюся». Погода тут ні до чого.\n\nВидужуй, урок перенесемо 🤍'],
+];
+
 const PLAN = [
   ['День 1', 'Змінити аватарку, ім\'я, опис і посилання. Опублікувати й закріпити 3 дописи.'],
   ['День 2', 'Відповіді на тест у закріпленому треді. Допис 1 — «Клякса дня».'],
@@ -339,6 +356,10 @@ const postCard = ([tag, text, extra], n) => `<article class="card"><span class="
   <div class="copy">${counter(text, 500)}<button data-text="${esc(text)}">Копіювати</button></div></article>`;
 $('pins').innerHTML = PINS.map((p) => postCard(p)).join('');
 $('list').innerHTML = POSTS.map((p, i) => postCard(p, i + 1)).join('');
+$('povlist').innerHTML = POV.map(([pic, text, reply], i) => `<article class="card"><span class="tag">POV ${i + 1}</span>
+  <div class="txt">${esc(text)}</div><p class="count" style="margin-top:8px">${esc(pic)}</p>
+  <div class="copy">${counter(text, 500)}<button data-text="${esc(text)}">Копіювати</button></div>
+  <div class="reply"><b>Ваша відповідь у треді (2/2)</b><div class="txt">${esc(reply)}</div><div class="copy">${counter(reply, 500)}<button data-text="${esc(reply)}">Копіювати</button></div></div></article>`).join('');
 $('planlist').innerHTML = PLAN.map(([d, t]) => `<div><b>${d}</b><span>${esc(t)}</span></div>`).join('');
 
 document.addEventListener('click', async (e) => {
