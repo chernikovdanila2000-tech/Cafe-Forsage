@@ -141,3 +141,33 @@ test('після запису можна створити кабінет — з�
   const l = await login.request('/login', { method: 'POST', form: { email: 'ganna@test.ua', password: 'secret123' } });
   assert.match(l.location, /dashboard/);
 });
+
+test('адмін вручну позначає пробний урок: «вже був» блокує запис, «не був — дозволити» відкриває його один раз', async () => {
+  // Людина зареєструвалася сама і займалась напряму — пробний треба закрити.
+  const direct = makeBrowser(site.base);
+  await direct.request('/register', { method: 'POST', form: { name: 'Тарас', email: 'taras@test.ua', phone: '+380931112233', password: 'secret123', agree: '1' } });
+  const page = (await admin.request('/admin/students')).text;
+  const id = Number(page.match(/taras@test\.ua[\s\S]*?\/admin\/users\/(\d+)\/(?:teacher|role)/)[1]);
+  assert.match(plain(page), /Тарас[\s\S]*?Пробний доступний/);
+
+  const r = await admin.request(`/admin/users/${id}/trial`, { method: 'POST', form: { trial: 'used' } });
+  assert.match(r.location, /msg=admin\.trialSaved/);
+  assert.match(plain((await admin.request('/admin/students')).text), /Тарас[\s\S]*?Пробний був/);
+  const guest = makeBrowser(site.base);
+  let f = await openForm(guest);
+  let slot = f.slots.find((s) => s.startsWith(`${ids.t2}|`));
+  const blocked = await book(guest, { stamp: f.stamp, teacher: String(ids.t2), slot, name: 'Тарас', phone: '093 111 22 33', messenger: 'viber', age: '15', goal: 'school', agree: '1' });
+  assert.equal(blocked.status, 409, 'за цим номером пробний уже був');
+
+  // Повернути: дозволити пробний — запис проходить, після чого знову «був».
+  await admin.request(`/admin/users/${id}/trial`, { method: 'POST', form: { trial: 'available' } });
+  f = await openForm(guest);
+  slot = f.slots.filter((s) => s.startsWith(`${ids.t2}|`))[3];
+  const ok = await book(guest, { stamp: f.stamp, teacher: String(ids.t2), slot, name: 'Тарас', phone: '093 111 22 33', messenger: 'viber', age: '15', goal: 'school', agree: '1' });
+  assert.match(ok.location || '', /^\/trial\/done\//, ok.text.slice(0, 200));
+  assert.match(plain((await admin.request('/admin/students')).text), /Тарас[\s\S]*?Пробний був/);
+
+  // Учень не може змінити це сам.
+  const self = await direct.request(`/admin/users/${id}/trial`, { method: 'POST', form: { trial: 'available' } });
+  assert.notEqual(self.location || '', `/admin/students?msg=admin.trialSaved#u-${id}`);
+});

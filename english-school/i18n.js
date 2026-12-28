@@ -598,6 +598,7 @@ const dict = {
     'admin.subs.state.ending': 'Закінчується',
     'admin.subs.state.expired': 'Завершився',
     'admin.subSaved': 'Дату завершення абонемента збережено.',
+    'admin.trialSaved': 'Налаштування пробного уроку збережено.',
     'admin.nav.orders': 'Оплати',
     'admin.nav.teachers': 'Викладачі',
     'admin.nav.reviews': 'Відгуки',

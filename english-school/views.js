@@ -34,7 +34,7 @@ const MESSAGE_TYPES = {
   review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
-  'admin.subSaved': 'success', 'admin.subs.adjusted': 'success', 'admin.subs.transferred': 'success', 'admin.subs.adjustBad': 'error', 'admin.subs.adjustUsed': 'error', 'admin.subs.transferNoUser': 'error', 'admin.subs.transferBad': 'error', booking_after_sub: 'error',
+  'admin.subSaved': 'success', 'admin.trialSaved': 'success', 'admin.subs.adjusted': 'success', 'admin.subs.transferred': 'success', 'admin.subs.adjustBad': 'error', 'admin.subs.adjustUsed': 'error', 'admin.subs.transferNoUser': 'error', 'admin.subs.transferBad': 'error', booking_after_sub: 'error',
   'admin.marked': 'success', 'teacher.marked': 'success', 'admin.lessonAdded': 'success', 'admin.lessonHeld': 'success', 'admin.lessonTaken': 'error',
   'admin.lessonError': 'error', 'teacher.lessonSaved': 'success', 'teacher.lessonBooked': 'success', 'teacher.lessonTaken': 'error', 'teacher.lessonError': 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
@@ -267,7 +267,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=50">
+<link rel="stylesheet" href="/styles.css?v=51">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">
@@ -1641,7 +1641,7 @@ function adminStudents(ctx, { users, teachers, counts, notice }) {
           ${users.map((u) => {
             const left = u.lessons_left;
             return `
-          <tr>
+          <tr id="u-${u.id}">
             <td><b>${h(u.name)}</b>${u.is_admin ? ` <span class="pill pill-paid">${T('admin.adminTag')}</span>` : ''}${u.is_teacher ? ` <span class="pill pill-teacher">${T('admin.teacherTag')}</span>` : ''}<br><span class="muted small">${h(u.email)}</span></td>
             <td class="nowrap">${tel(u.phone)}</td>
             <td>${h(LEVEL_CODES.includes(u.level) && u.level !== 'unknown' ? u.level : '—')}</td>
@@ -1655,7 +1655,18 @@ function adminStudents(ctx, { users, teachers, counts, notice }) {
               </form>
 `}
             </td>
-            <td><b class="big-num">${left}</b></td>
+            <td><b class="big-num">${left}</b>
+              ${u.is_admin || u.is_teacher ? '' : (() => {
+                const used = u.trial_override ? u.trial_override === 'used' : u.trial_auto_used;
+                return `<form method="post" action="/admin/users/${u.id}/trial" class="trial-form">
+                <span class="pill ${used ? 'pill-cancelled' : 'pill-paid'}">${used ? 'Пробний був' : 'Пробний доступний'}</span>
+                <select name="trial" aria-label="Пробний урок" onchange="this.form.submit()">
+                  <option value=""${!u.trial_override ? ' selected' : ''}>Авто${!u.trial_override ? '' : ` (${u.trial_auto_used ? 'був' : 'не був'})`}</option>
+                  <option value="used"${u.trial_override === 'used' ? ' selected' : ''}>Вже був</option>
+                  <option value="available"${u.trial_override === 'available' ? ' selected' : ''}>Не був — дозволити</option>
+                </select><noscript><button class="btn btn-small btn-ghost">OK</button></noscript>
+              </form>`; })()}
+            </td>
             <td>${u.lessons_held}</td>
             <td class="nowrap">${money(u.paid_total, lang)}</td>
             <td class="muted small">${h(u.source || '—')}</td>

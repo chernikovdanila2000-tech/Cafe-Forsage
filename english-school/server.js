@@ -1460,6 +1460,12 @@ admin.post('/users/:id/held', (req, res) => {
   res.redirect('/admin/students?msg=admin.held');
 });
 
+// Пробний урок вручну: був / не був / автоматично.
+admin.post('/users/:id/trial', (req, res) => {
+  db.lessons.setTrial(Number(req.params.id), String(req.body.trial || ''));
+  res.redirect(`/admin/students?msg=admin.trialSaved#u-${Number(req.params.id)}`);
+});
+
 admin.post('/users/:id/undo', (req, res) => {
   db.lessons.undoLast(Number(req.params.id));
   res.redirect('/admin/students?msg=admin.undone');

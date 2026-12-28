@@ -1245,3 +1245,6 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .sub-row { display: grid; grid-template-columns: 1fr 80px; gap: 6px; }
 .sub-log { list-style: none; padding: 0; margin: 8px 0 0; font-size: .8rem; color: var(--muted); display: grid; gap: 3px; }
 tr:has(.sub-edit[open]) > td { vertical-align: top; }
+.trial-form { display: grid; gap: 4px; margin-top: 6px; justify-items: start; }
+.trial-form select { font: inherit; font-size: .8rem; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; max-width: 170px; }
+.trial-form .pill { font-size: .7rem; white-space: nowrap; }

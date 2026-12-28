@@ -219,6 +219,8 @@ addColumn('orders', 'received_by', 'INTEGER');
 addColumn('orders', 'note', 'TEXT');
 // Ручні зміни кількості занять в оплаті (+/-) і журнал цих змін.
 addColumn('orders', 'bonus', 'INTEGER NOT NULL DEFAULT 0');
+// Пробний урок вручну: 'used' — уже був (напр. людина займалася напряму), 'available' — дозволити ще раз; NULL — визначається автоматично.
+addColumn('users', 'trial_override', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS lesson_adjustments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id INTEGER NOT NULL,
@@ -350,7 +352,7 @@ const users = {
         (SELECT COALESCE(SUM(lessons + bonus), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS lessons_bought,
         (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id AND a.kind = 'lesson') AS lessons_held
       FROM users u ORDER BY u.created_at DESC
-    `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
+    `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left, trial_auto_used: bookings.hadActivity(u.id) }));
   },
   teachers() {
     return db.prepare('SELECT id, name, email FROM users WHERE is_teacher = 1 ORDER BY name').all();
@@ -713,6 +715,9 @@ const lessons = {
       LEFT JOIN orders o2 ON o2.id = a.other_order_id LEFT JOIN users u ON u.id = o2.user_id
       WHERE a.order_id = ? ORDER BY a.id DESC`).all(orderId);
   },
+  setTrial(userId, value) {
+    db.prepare('UPDATE users SET trial_override = ? WHERE id = ? AND is_admin = 0 AND is_teacher = 0').run(['used', 'available'].includes(value) ? value : null, userId);
+  },
   undoLast(userId) {
     db.prepare('DELETE FROM attendance WHERE id = (SELECT MAX(id) FROM attendance WHERE user_id = ?)').run(userId);
   },
@@ -927,8 +932,11 @@ const bookings = {
       subject = own.includes('english') ? 'english' : own[0] || 'english';
     }
     try {
-      return Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      const id = Number(db.prepare('INSERT INTO bookings (teacher_id, student_id, date, time, kind, contact, format, people, party_mode, party_names, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(teacherId, studentId, date, time, kind, contact, format, party.people || 1, party.party_mode || null, party.party_names || null, subject || 'english').lastInsertRowid);
+      // Ручний дозвіл на пробний використано — далі знову автоматично (пробний уже записано).
+      if (kind === 'trial') db.prepare("UPDATE users SET trial_override = NULL WHERE id = ? AND trial_override = 'available'").run(studentId);
+      return id;
     } catch (err) {
       if (/UNIQUE/.test(err.message)) return null;
       throw err;
@@ -962,6 +970,12 @@ const bookings = {
   // Чи в учня вже були (або є) будь-які заняття: пробний (навіть скасований) чи звичайний запис, проведене заняття, оплата.
   // Пробний урок — один раз на акаунт: лише тоді, коли нічого з цього ще не було.
   hadLessons(studentId) {
+    const o = (db.prepare('SELECT trial_override FROM users WHERE id = ?').get(studentId) || {}).trial_override;
+    if (o === 'used') return true;
+    if (o === 'available') return false;
+    return this.hadActivity(studentId);
+  },
+  hadActivity(studentId) {
     return Boolean(db.prepare(`
       SELECT 1 FROM bookings WHERE student_id = :id AND (status != 'cancelled' OR kind = 'trial')
       UNION ALL SELECT 1 FROM attendance WHERE user_id = :id
