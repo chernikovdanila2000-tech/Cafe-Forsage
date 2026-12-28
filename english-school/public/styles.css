@@ -1236,3 +1236,12 @@ form[data-party] .checkout-total { margin-bottom: 8px; }
 .profile-grid > * { min-width: 0; }
 .near-slots { flex-wrap: wrap; }
 .profile .profile-head { margin-bottom: 32px; }
+
+/* Абонементи: ручна зміна кількості занять і перенесення */
+.sub-edit { margin-top: 8px; }
+.sub-edit summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--accent-dark); }
+.sub-form { display: grid; gap: 6px; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); min-width: 220px; }
+.sub-form input, .sub-form select { width: 100%; font: inherit; font-size: .9rem; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.sub-row { display: grid; grid-template-columns: 1fr 80px; gap: 6px; }
+.sub-log { list-style: none; padding: 0; margin: 8px 0 0; font-size: .8rem; color: var(--muted); display: grid; gap: 3px; }
+tr:has(.sub-edit[open]) > td { vertical-align: top; }

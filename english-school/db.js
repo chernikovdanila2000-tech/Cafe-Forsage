@@ -217,6 +217,19 @@ addColumn('attendance', 'note', 'TEXT');
 addColumn('orders', 'manual', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('orders', 'received_by', 'INTEGER');
 addColumn('orders', 'note', 'TEXT');
+// Ручні зміни кількості занять в оплаті (+/-) і журнал цих змін.
+addColumn('orders', 'bonus', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS lesson_adjustments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  delta INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'adjust',
+  other_order_id INTEGER,
+  reason TEXT,
+  admin_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
 // Ставка викладача за проведене заняття і за пробний урок (₴).
 addColumn('users', 'rate', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'trial_rate', 'INTEGER NOT NULL DEFAULT 0');
@@ -334,7 +347,7 @@ const users = {
     return db.prepare(`
       SELECT u.*,
         (SELECT COALESCE(SUM(amount), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS paid_total,
-        (SELECT COALESCE(SUM(lessons), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS lessons_bought,
+        (SELECT COALESCE(SUM(lessons + bonus), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid') AS lessons_bought,
         (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id AND a.kind = 'lesson') AS lessons_held
       FROM users u ORDER BY u.created_at DESC
     `).all().map((u) => ({ ...u, lessons_left: lessons.balance(u.id).left }));
@@ -419,7 +432,7 @@ const users = {
   studentsOf(teacherId) {
     return db.prepare(`
       SELECT u.id, u.name, u.email, u.phone, u.level,
-        (SELECT COALESCE(SUM(lessons), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid')
+        (SELECT COALESCE(SUM(lessons + bonus), 0) FROM orders o WHERE o.user_id = u.id AND o.status = 'paid')
           - (SELECT COUNT(*) FROM attendance a WHERE a.user_id = u.id) AS lessons_left
       FROM users u
       WHERE u.teacher_id = ?
@@ -606,7 +619,7 @@ const lessons = {
         const pkg = isPackage(o);
         const start = o.paid_at ? kyivDate(o.paid_at) : kyivDate(o.created_at);
         const until = pkg ? o.valid_until || validUntilFrom(start) : null;
-        return { order: o, id: o.id, format: o.format || 'individual', subject: o.subject || 'english', isPackage: pkg, start, until, bought: o.lessons, used: 0 };
+        return { order: o, id: o.id, format: o.format || 'individual', subject: o.subject || 'english', isPackage: pkg, start, until, bought: o.lessons + (o.bonus || 0), used: 0 };
       });
     const byId = new Map(paid.map((c) => [c.id, c]));
     const order = (a, b) => (a.until || '9999').localeCompare(b.until || '9999') || a.id - b.id;
@@ -664,6 +677,41 @@ const lessons = {
     const last = db.prepare("SELECT format FROM bookings WHERE student_id = ? AND status = 'booked' AND kind = 'lesson' AND date <= date('now', '+1 day') ORDER BY date DESC, time DESC LIMIT 1").get(userId);
     const pick = [format, last && last.format, ...FORMATS].find((f) => f && byFormat[f] && byFormat[f].left > 0);
     if (pick) this.record({ studentId: userId, teacherId: who, format: pick });
+  },
+  // Адміністратор додає (+) чи знімає (-) заняття в оплаті. Не можна зняти вже проведені заняття.
+  adjust(orderId, delta, { reason = null, adminId = null } = {}) {
+    const o = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid'").get(orderId);
+    delta = Math.trunc(Number(delta));
+    if (!o || !delta || Math.abs(delta) > 100) return { error: 'bad' };
+    const c = this.credits(o.user_id).find((x) => x.id === o.id);
+    if (delta < 0 && c.bought + delta < c.used) return { error: 'used', max: c.bought - c.used };
+    db.prepare('UPDATE orders SET bonus = bonus + ? WHERE id = ?').run(delta, o.id);
+    db.prepare('INSERT INTO lesson_adjustments (order_id, user_id, delta, kind, reason, admin_id) VALUES (?, ?, ?, ?, ?, ?)').run(o.id, o.user_id, delta, 'adjust', reason, adminId);
+    return { ok: true };
+  },
+  // Перенести невикористані заняття з оплати на інший акаунт (учень записався з іншого номера тощо).
+  // На іншому акаунті з'являється така сама оплата на 0 ₴ з тим самим терміном дії.
+  transfer(orderId, toUserId, count, { reason = null, adminId = null } = {}) {
+    const o = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid'").get(orderId);
+    const to = users.byId(toUserId);
+    count = Math.trunc(Number(count));
+    if (!o || !to || to.id === o.user_id || to.is_admin || to.is_teacher || !(count > 0)) return { error: 'bad' };
+    const c = this.credits(o.user_id).find((x) => x.id === o.id);
+    if (count > c.left) return { error: 'left', max: c.left };
+    const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, note, subject, valid_until, tracked)
+      VALUES (?, ?, ?, 0, 'Перенесено адміністратором', ?, 'paid', ?, 1, ?, ?, ?, 1)`)
+      .run(to.id, o.product, count, o.format || 'individual', o.paid_at || o.created_at, `Перенесено з оплати №${o.id}`, o.subject || 'english', c.until);
+    const newId = Number(r.lastInsertRowid);
+    db.prepare('UPDATE orders SET bonus = bonus - ? WHERE id = ?').run(count, o.id);
+    const log = db.prepare('INSERT INTO lesson_adjustments (order_id, user_id, delta, kind, other_order_id, reason, admin_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    log.run(o.id, o.user_id, -count, 'transfer_out', newId, reason, adminId);
+    log.run(newId, to.id, count, 'transfer_in', o.id, reason, adminId);
+    return { ok: true, orderId: newId };
+  },
+  adjustments(orderId) {
+    return db.prepare(`SELECT a.*, u.name AS other_name FROM lesson_adjustments a
+      LEFT JOIN orders o2 ON o2.id = a.other_order_id LEFT JOIN users u ON u.id = o2.user_id
+      WHERE a.order_id = ? ORDER BY a.id DESC`).all(orderId);
   },
   undoLast(userId) {
     db.prepare('DELETE FROM attendance WHERE id = (SELECT MAX(id) FROM attendance WHERE user_id = ?)').run(userId);

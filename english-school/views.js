@@ -34,7 +34,7 @@ const MESSAGE_TYPES = {
   review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
-  'admin.subSaved': 'success', booking_after_sub: 'error',
+  'admin.subSaved': 'success', 'admin.subs.adjusted': 'success', 'admin.subs.transferred': 'success', 'admin.subs.adjustBad': 'error', 'admin.subs.adjustUsed': 'error', 'admin.subs.transferNoUser': 'error', 'admin.subs.transferBad': 'error', booking_after_sub: 'error',
   'admin.marked': 'success', 'teacher.marked': 'success', 'admin.lessonAdded': 'success', 'admin.lessonHeld': 'success', 'admin.lessonTaken': 'error',
   'admin.lessonError': 'error', 'teacher.lessonSaved': 'success', 'teacher.lessonBooked': 'success', 'teacher.lessonTaken': 'error', 'teacher.lessonError': 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
@@ -267,7 +267,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=49">
+<link rel="stylesheet" href="/styles.css?v=50">
 ${analytics(events, ctx.consent)}
 </head>
 <body class="${h(bodyClass)}">
@@ -1584,7 +1584,7 @@ function adminSubscriptions(ctx, { rows, counts }) {
         <thead><tr><th>${T('admin.col.name')}</th><th>${T('admin.subs.package')}</th><th>${T('admin.subs.bought')}</th><th>${T('admin.subs.until')}</th><th>${T('admin.subs.lessons')}</th><th>${T('admin.col.status')}</th></tr></thead>
         <tbody>
           ${rows.map((r) => `
-          <tr class="${r.state === 'ending' ? 'row-new' : ''}">
+          <tr class="${r.state === 'ending' ? 'row-new' : ''}" id="sub-${r.id}">
             <td><b>${h(r.user_name)}</b><br><span class="muted small">${tel(r.user_phone)} · ${h(r.user_email)}</span></td>
             <td>${h(orderName(r, lang))}<br><span class="muted small">${money(r.amount, lang)}</span></td>
             <td class="nowrap">${day(r.start, lang)}</td>
@@ -1595,7 +1595,30 @@ function adminSubscriptions(ctx, { rows, counts }) {
                 <button class="btn btn-small btn-ghost">${T('admin.subs.save')}</button>
               </form>
             </td>
-            <td class="nowrap">${T('admin.subs.count', { total: r.lessons, used: r.used, left: r.left })}${r.burned ? `<br><span class="muted small">${T('admin.subs.burned', { n: r.burned })}</span>` : ''}</td>
+            <td>${T('admin.subs.count', { total: r.total, used: r.used, left: r.left })}${r.burned ? `<br><span class="muted small">${T('admin.subs.burned', { n: r.burned })}</span>` : ''}
+              ${r.total !== r.lessons ? `<br><span class="muted small">куплено ${r.lessons}, змінено вручну: ${r.total - r.lessons > 0 ? '+' : ''}${r.total - r.lessons}</span>` : ''}
+              <details class="sub-edit">
+                <summary>Змінити заняття</summary>
+                <form method="post" action="/admin/subscriptions/${r.id}/lessons" class="sub-form">
+                  <span class="bk-label">Додати або зняти</span>
+                  <div class="sub-row">
+                    <select name="op" aria-label="Дія"><option value="plus">+ додати</option><option value="minus">− зняти</option></select>
+                    <input type="number" name="count" min="1" max="100" value="1" required aria-label="Скільки занять">
+                  </div>
+                  <input name="reason" maxlength="200" placeholder="Причина, напр. «хворів, заняття не згоряє»" aria-label="Причина">
+                  <button class="btn btn-small btn-dark">Зберегти</button>
+                </form>
+                ${r.left > 0 ? `
+                <form method="post" action="/admin/subscriptions/${r.id}/transfer" class="sub-form" data-confirm="Перенести заняття на інший акаунт?">
+                  <span class="bk-label">Перенести на інший акаунт</span>
+                  <input name="to" required maxlength="120" placeholder="Email або телефон акаунта" aria-label="Email або телефон акаунта">
+                  <input type="number" name="count" min="1" max="${r.left}" value="${r.left}" required aria-label="Скільки занять">
+                  <input name="reason" maxlength="200" placeholder="Причина, напр. «записався з іншого номера»" aria-label="Причина">
+                  <button class="btn btn-small btn-ghost">Перенести</button>
+                </form>` : ''}
+                ${r.history.length ? `<ul class="sub-log">${r.history.map((a) => `<li><b>${a.delta > 0 ? '+' : ''}${a.delta}</b> · ${date(a.created_at, lang)}${a.kind === 'transfer_out' ? ` · перенесено → ${h(a.other_name || '')}` : a.kind === 'transfer_in' ? ` · перенесено від ${h(a.other_name || '')}` : ''}${a.reason ? ` · ${h(a.reason)}` : ''}</li>`).join('')}</ul>` : ''}
+              </details>
+            </td>
             <td><span class="pill ${pill[r.state]}">${T(`admin.subs.state.${r.state}`)}</span></td>
           </tr>`).join('')}
         </tbody>

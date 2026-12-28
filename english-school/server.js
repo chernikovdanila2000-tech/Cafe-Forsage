@@ -1335,12 +1335,38 @@ function subscriptionRows() {
     if (!cache.has(o.user_id)) cache.set(o.user_id, db.lessons.credits(o.user_id, today));
     const c = cache.get(o.user_id).find((x) => x.id === o.id) || { used: 0, rest: o.lessons, left: o.lessons, burned: 0, until: o.valid_until };
     const state = c.until < today ? 'expired' : c.until <= soon ? 'ending' : 'active';
-    return { ...o, start: db.kyivDate(o.paid_at || o.created_at), until: c.until, used: c.used, left: c.left, burned: c.burned, state };
+    return { ...o, start: db.kyivDate(o.paid_at || o.created_at), until: c.until, used: c.used, left: c.left, burned: c.burned, state, total: c.bought != null ? c.bought : o.lessons, history: db.lessons.adjustments(o.id) };
   }).sort((a, b) => ({ ending: 0, active: 1, expired: 2 }[a.state] - { ending: 0, active: 1, expired: 2 }[b.state]) || a.until.localeCompare(b.until));
 }
 
 admin.get('/subscriptions', (req, res) => {
   res.send(views.adminSubscriptions(ctx(req), { rows: subscriptionRows(), counts: adminCounts() }));
+});
+
+// Додати або зняти заняття в абонементі (напр. учень не зміг прийти з поважної причини або помилка в обліку).
+admin.post('/subscriptions/:id/lessons', (req, res) => {
+  const order = db.orders.byId(Number(req.params.id));
+  const n = Math.trunc(Number(req.body.count));
+  const delta = req.body.op === 'minus' ? -n : n;
+  if (!order || !(n > 0)) return res.redirect('/admin/subscriptions?msg=admin.subs.adjustBad');
+  const r = db.lessons.adjust(order.id, delta, { reason: field(req.body.reason, 200) || null, adminId: req.user.id });
+  if (r.error === 'used') return res.redirect('/admin/subscriptions?msg=admin.subs.adjustUsed');
+  if (r.error) return res.redirect('/admin/subscriptions?msg=admin.subs.adjustBad');
+  syncHoldOrders(order.user_id);
+  res.redirect(`/admin/subscriptions?msg=admin.subs.adjusted#sub-${order.id}`);
+});
+
+// Перенести залишок занять на інший акаунт учня (знаходимо за email або телефоном).
+admin.post('/subscriptions/:id/transfer', (req, res) => {
+  const order = db.orders.byId(Number(req.params.id));
+  const who = String(req.body.to || '').trim();
+  const to = who.includes('@') ? db.users.byEmail(who.toLowerCase()) : db.users.byPhone(who);
+  if (!order) return res.redirect('/admin/subscriptions');
+  if (!to || to.is_admin || to.is_teacher || to.id === order.user_id) return res.redirect('/admin/subscriptions?msg=admin.subs.transferNoUser');
+  const r = db.lessons.transfer(order.id, to.id, req.body.count, { reason: field(req.body.reason, 200) || null, adminId: req.user.id });
+  if (r.error) return res.redirect('/admin/subscriptions?msg=admin.subs.transferBad');
+  syncHoldOrders(order.user_id); syncHoldOrders(to.id);
+  res.redirect(`/admin/subscriptions?msg=admin.subs.transferred#sub-${r.orderId}`);
 });
 
 admin.post('/subscriptions/:id/until', (req, res) => {
