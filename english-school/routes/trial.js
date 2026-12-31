@@ -63,6 +63,14 @@ module.exports = function registerTrial(app, d) {
     }));
   }
 
+  // Запис без реєстрації вимкнено: на пробний записуються лише з кабінету (щоб потім не було проблем із входом і оплатою).
+  // Увімкнути назад можна змінною TRIAL_GUEST=on.
+  const guestOn = () => process.env.TRIAL_GUEST === 'on';
+  const toRegister = (req) => {
+    const q = typeof req.query.teacher === 'string' && /^\d+$/.test(req.query.teacher) ? `?teacher=${req.query.teacher}` : '';
+    return `/register?next=${encodeURIComponent(`/trial${q}`)}`;
+  };
+
   app.get('/trial', (req, res) => {
     const u = req.user;
     if (u && (u.is_admin || u.is_teacher)) return res.redirect(u.is_admin ? '/admin' : '/teacher');
@@ -75,10 +83,12 @@ module.exports = function registerTrial(app, d) {
       const msg = req.query.msg === 'registered' ? '?msg=registered' : '';
       return res.redirect(only ? `/schedule/${only.id}${msg}` : `/dashboard${msg}#trial-book`);
     }
+    if (!guestOn()) return res.redirect(toRegister(req));
     renderWizard(req, res);
   });
 
   app.post('/trial/book', (req, res) => {
+    if (!guestOn()) return res.redirect(toRegister(req));
     const lang = req.lang;
     const values = {
       name: field(req.body.name, 80), phone: field(req.body.phone, 20), messenger: pages.MESSENGER_OPTIONS.includes(req.body.messenger) ? req.body.messenger : 'telegram',

@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const { startSite, makeBrowser, plain, checkout } = require('./helpers');
 
 const ADMIN = { email: 'boss@test.ua', password: 'admin-pass-123' };
-const site = startSite({ ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', TRIAL_RATE_OK: '50', DEMO_PAYMENTS: 'off' });
+const site = startSite({ TRIAL_GUEST: 'on', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', TRIAL_RATE_OK: '50', DEMO_PAYMENTS: 'off' });
 let admin;
 const tick = () => new Promise((r) => setTimeout(r, 300));
 const TOKEN = 'EAABtesttokenvalue1234567890';

@@ -213,7 +213,7 @@ function heroOffer(lang) {
         ${row(L(lang, 'У парі / у групі', 'Pair / group'), `${money(config.pairPrice, lang)} / ${money(config.groupPrice, lang)}`, L(lang, 'з людини за заняття', 'per person per lesson'))}
       </ul>
       <a class="btn btn-accent btn-block" href="/trial">${L(lang, 'Обрати час пробного уроку', 'Pick a trial time')} ${icon.arrow}</a>
-      <p class="offer-note">${L(lang, 'Без реєстрації · відповідь менеджера в месенджері', 'No sign-up · manager replies in your messenger')}</p>
+      <p class="offer-note">${L(lang, 'Безкоштовно · відповідь менеджера в месенджері', 'Free · manager replies in your messenger')}</p>
     </aside>`;
 }
 
@@ -466,7 +466,7 @@ function teacherProfile(ctx, { card, reviews, slots: free }) {
         <p class="small muted">${L(lang, 'Найближчий вільний час:', 'Nearest free times:')}</p>
         ${slotsList}
         <a class="btn btn-dark btn-block" href="${book}" data-track="book_click">${L(lang, 'Записатися до викладача', 'Book with this teacher')} ${icon.arrow}</a>
-        <p class="offer-note">${L(lang, 'Без реєстрації · займає хвилину', 'No sign-up · takes a minute')}</p>
+        <p class="offer-note">${L(lang, 'Безкоштовно · займає хвилину', 'Free · takes a minute')}</p>
       </div>
     </aside>
   </div>

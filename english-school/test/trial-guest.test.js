@@ -7,7 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { startSite, makeBrowser, plain } = require('./helpers');
 
 const ADMIN = { email: 'owner@test.ua', password: 'admin-pass-123' };
-const site = startSite({ ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', TRIAL_RATE_OK: '50' });
+const site = startSite({ TRIAL_GUEST: 'on', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', TRIAL_RATE_OK: '50' });
 const HOURS = Array.from({ length: 16 }, (_, i) => `${String(7 + i).padStart(2, '0')}:00`);
 let admin;
 const ids = {};

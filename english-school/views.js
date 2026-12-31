@@ -584,6 +584,7 @@ function authPage(ctx, { mode, error, values = {}, next }) {
   <div class="auth-card">
     <h1>${T(isRegister ? 'auth.register.title' : 'auth.login.title')}</h1>
     <p class="muted">${T(isRegister ? 'auth.register.lead' : 'auth.login.lead')}</p>
+    ${isRegister && /^\/trial/.test(String(next || '')) ? `<p class="flash flash-info">${T('auth.trialNote')}</p>` : ''}
     ${error ? `<div class="flash flash-error" role="alert">${h(error)}</div>` : ''}
     <form method="post" action="/${mode}" class="form">
       ${next ? `<input type="hidden" name="next" value="${h(next)}">` : ''}

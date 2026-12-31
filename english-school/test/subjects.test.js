@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { startSite, makeBrowser, plain } = require('./helpers');
 
 const ADMIN = { email: 'boss@test.ua', password: 'admin-pass-123' };
-const site = startSite({ ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', DEMO_PAYMENTS: 'off' });
+const site = startSite({ TRIAL_GUEST: 'on', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, TRIAL_MIN_FILL_MS: '0', DEMO_PAYMENTS: 'off' });
 let admin;
 const cookie = (b) => [...b.jar].map(([k, v]) => `${k}=${v}`).join('; ');
 

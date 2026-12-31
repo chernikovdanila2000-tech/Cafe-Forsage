@@ -178,8 +178,7 @@ test('«Пробний урок безкоштовно»: реєстрація, 
   assert.doesNotMatch(home, /action="\/request"/, 'форми заявки немає — лише запис через графік');
   assert.match(home, /href="\/trial"/, 'і посилання на самостійний запис через графік');
   const wizard = await guest.request('/trial');
-  assert.equal(wizard.status, 200, 'гість бачить запис на пробний без реєстрації');
-  assert.match(wizard.text, /action="\/trial\/book"/);
+  assert.match(wizard.location || '', /^\/register\?next=%2Ftrial/, 'без кабінету — спершу реєстрація');
   const reg = await guest.request('/register', { method: 'POST', form: { name: 'Новий Гість', email: 'guest-trial@test.ua', phone: '+380501112244', password: 'secret123', agree: '1', next: '/trial?msg=registered' } });
   assert.equal(reg.location, '/trial?msg=registered');
   const go = (await guest.request('/trial?msg=registered')).location;
