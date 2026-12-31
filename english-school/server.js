@@ -1230,7 +1230,7 @@ const renderSubjects = (req, res, error) => {
 };
 admin.get('/subjects', (req, res) => renderSubjects(req, res));
 // Адреси, які вже зайняті сторінками сайту, — не можна взяти для предмета.
-const RESERVED_PATHS = ['admin', 'teacher', 'teachers', 'trial', 'progress', 'dashboard', 'account', 'login', 'logout', 'register', 'pay', 'checkout',
+const RESERVED_PATHS = ['admin', 'teacher', 'teachers', 'trial', 'claim', 'progress', 'dashboard', 'account', 'login', 'logout', 'register', 'pay', 'checkout',
   'orders', 'book', 'bookings', 'schedule', 'offer', 'privacy', 'thanks', 'request', 'health', 'uploads', 'lang', 'kids', 'teens', 'adults', 'nmt',
   'advent', 'english', 'robots', 'sitemap', 'favicon', 'og', 'payment', 'reviews', 'password', 'verify', 'forgot', 'verify-phone'];
 admin.post('/subjects-new', (req, res) => {
@@ -1477,6 +1477,16 @@ admin.post('/users/:id/reset', (req, res) => {
   if (!user || user.is_admin) return res.redirect('/admin/students');
   const password = db.users.resetPassword(user.id);
   renderStudents(req, res, t(req.lang, 'admin.newPassword', { email: user.email, password }));
+});
+
+// Учень без кабінету (записався на пробний без реєстрації або доданий вручну): одноразове посилання,
+// за яким він сам задає пошту й пароль. Усі записи, оплати й заняття лишаються в цьому ж акаунті.
+admin.post('/users/:id/claim-link', (req, res) => {
+  const user = db.users.byId(Number(req.params.id));
+  if (!user || user.is_admin || !db.users.isPlaceholder(user)) return res.redirect('/admin/students');
+  const token = db.users.ensureClaim(user.id);
+  const base = config.siteUrl || `${req.protocol}://${req.get('host')}`;
+  renderStudents(req, res, t(req.lang, 'admin.claimLinkReady', { name: user.name, url: `${base}/claim/${token}` }));
 });
 
 // Фото викладачів: лише зображення до 3 МБ, з випадковою назвою файлу.

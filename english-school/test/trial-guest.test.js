@@ -171,3 +171,30 @@ test('адмін вручну позначає пробний урок: «вже
   const self = await direct.request(`/admin/users/${id}/trial`, { method: 'POST', form: { trial: 'available' } });
   assert.notEqual(self.location || '', `/admin/students?msg=admin.trialSaved#u-${id}`);
 });
+
+test('адмін видає посилання для входу клієнту, який записався без реєстрації', async () => {
+  const guest = makeBrowser(site.base);
+  const f = await openForm(guest);
+  const slot = f.slots.filter((s) => s.startsWith(`${ids.t1}|`))[5];
+  const r = await book(guest, { stamp: f.stamp, teacher: String(ids.t1), slot, name: 'Мила', phone: '067 555 44 33', messenger: 'telegram', age: '9', goal: 'school', agree: '1' });
+  assert.match(r.location || '', /^\/trial\/done\//, r.text.slice(0, 200));
+  const list = (await admin.request('/admin/students')).text;
+  const id = Number(list.match(/Мила[\s\S]*?\/admin\/users\/(\d+)\/claim-link/)[1]);
+  const res = await admin.request(`/admin/users/${id}/claim-link`, { method: 'POST', form: {} });
+  const token = (/\/claim\/([a-f0-9]{48})/.exec(res.text) || [])[1];
+  assert.ok(token, 'посилання показано адміну');
+
+  const client = makeBrowser(site.base);
+  assert.match(plain((await client.request(`/claim/${token}`)).text), /Вітаємо, Мила/);
+  const done = await client.request(`/claim/${token}`, { method: 'POST', form: { email: 'myla@test.ua', password: 'secret123' } });
+  assert.match(done.location || '', /^\/dashboard/);
+  assert.equal((await client.request(`/claim/${token}`)).status, 404, 'посилання одноразове');
+  const fresh = makeBrowser(site.base);
+  const login = await fresh.request('/login', { method: 'POST', form: { email: 'myla@test.ua', password: 'secret123' } });
+  assert.match(login.location || '', /^\/dashboard/);
+  // Це той самий акаунт: пробний урок на місці, кнопки «Посилання для входу» більше немає.
+  const after = (await admin.request('/admin/students')).text;
+  assert.match(after, new RegExp(`id="u-${id}"[\\s\\S]*?myla@test\\.ua`));
+  assert.doesNotMatch(after, new RegExp(`/admin/users/${id}/claim-link`));
+  assert.match(plain((await fresh.request('/dashboard')).text), /Олександра|пробн/i);
+});

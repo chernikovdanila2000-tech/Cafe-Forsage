@@ -211,4 +211,30 @@ module.exports = function registerTrial(app, d) {
     startSession(res, data.user.id);
     res.redirect('/dashboard?msg=registered');
   });
+
+  // Те саме, але за посиланням від менеджера (з адмінки): окрема сторінка без блоку «Ви записані».
+  function claimUser(token) {
+    const user = db.users.byClaim(token);
+    return user && db.users.isPlaceholder(user) && !user.is_admin && !user.is_teacher ? user : null;
+  }
+  app.get('/claim/:token', (req, res) => {
+    const user = claimUser(req.params.token);
+    if (!user) return notFound(req, res);
+    res.send(pages.claimPage(ctx(req), { user, token: req.params.token }));
+  });
+  app.post('/claim/:token', (req, res) => {
+    const user = claimUser(req.params.token);
+    if (!user) return notFound(req, res);
+    const lang = req.lang;
+    const email = field(req.body.email, 120).toLowerCase();
+    const password = String(req.body.password || '');
+    const again = (error) => res.status(400).send(pages.claimPage(ctx(req), { user, token: req.params.token, error, values: { email } }));
+    if (limitClaim(req)) return again(L(lang, 'Забагато спроб. Спробуйте пізніше.', 'Too many attempts. Try later.'));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return again(L(lang, 'Перевірте email.', 'Please check the email.'));
+    if (password.length < 8) return again(L(lang, 'Пароль — щонайменше 8 символів.', 'Password must be at least 8 characters.'));
+    if (db.users.byEmail(email)) return again(L(lang, 'Цей email уже зареєстровано. Увійдіть у свій кабінет або вкажіть іншу пошту.', 'This email is already registered. Log in or use another email.'));
+    db.users.claim(user.id, { email, password });
+    startSession(res, user.id);
+    res.redirect('/dashboard?msg=registered');
+  });
 };

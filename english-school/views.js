@@ -1676,6 +1676,7 @@ function adminStudents(ctx, { users, teachers, counts, notice }) {
               ${u.lessons_held > 0 ? `<form method="post" action="/admin/users/${u.id}/undo"><button class="btn btn-small btn-ghost" title="${h(T('admin.undo'))}" aria-label="${h(T('admin.undo'))}">↶</button></form>` : ''}
               ${u.is_admin || u.is_teacher ? '' : `<a class="btn btn-small btn-ghost" href="/progress/s/${u.id}">Прогрес</a>`}
               ${u.is_admin ? '' : `<form method="post" action="/admin/users/${u.id}/role"><input type="hidden" name="teacher" value="${u.is_teacher ? '0' : '1'}"><button class="btn btn-small btn-ghost">${T(u.is_teacher ? 'admin.unmakeTeacher' : 'admin.makeTeacher')}</button></form>`}
+              ${!u.is_admin && /@inkwell\.local$/.test(String(u.email)) ? `<form method="post" action="/admin/users/${u.id}/claim-link"><button class="btn btn-small btn-accent" title="${h(T('admin.claimLinkHint'))}">${T('admin.claimLink')}</button></form>` : ''}
               ${u.is_admin ? '' : `<form method="post" action="/admin/users/${u.id}/reset" data-confirm="${h(T('admin.confirmReset'))}"><button class="btn btn-small btn-ghost">${T('admin.resetPassword')}</button></form>`}
             </td>
           </tr>`;

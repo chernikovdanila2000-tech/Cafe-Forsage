@@ -173,6 +173,29 @@ function trialDone(ctx, { lead, booking, teacher, token, canClaim, events = [], 
 }
 
 
+// Створення доступу до кабінету за посиланням від менеджера.
+function claimPage(ctx, { user, token, error = null, values = {} }) {
+  const { lang } = ctx;
+  const body = `
+<section class="booking booking-done">
+  <div class="container container-narrow">
+    <div class="panel claim" id="account">
+      <p class="eyebrow">${L(lang, 'Особистий кабінет', 'Personal account')}</p>
+      <h1 class="panel-title">${L(lang, `Вітаємо, ${h(user.name)}!`, `Welcome, ${h(user.name)}!`)}</h1>
+      <p class="muted">${L(lang, 'Ваш кабінет уже створено — у ньому ваші записи й заняття. Залишилося придумати пошту й пароль для входу. Після цього ви зможете оплачувати абонемент і бачити розклад.', 'Your account is already set up with your bookings and lessons. Just choose an email and a password to log in. Then you can pay for a package and see your schedule.')}</p>
+      ${error ? `<div class="flash flash-error" role="alert">${h(error)}</div>` : ''}
+      <form class="form form-2" method="post" action="/claim/${h(token)}">
+        <label>Email<input type="email" name="email" value="${h(values.email || '')}" required maxlength="120" autocomplete="email"></label>
+        <label>${L(lang, 'Пароль (від 8 символів)', 'Password (8+ characters)')}<input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
+        <button class="btn btn-dark" type="submit">${L(lang, 'Увійти в кабінет', 'Open my account')}</button>
+      </form>
+    </div>
+  </div>
+</section>`;
+  return layout(ctx, { title: L(lang, 'Доступ до кабінету', 'Account access'), body, bodyClass: 'page-booking', noindex: true });
+}
+
+
 // ---------- Блоки головної ----------
 
 // Картка праворуч на першому екрані: актуальні ціни, щоб рішення можна було ухвалити одразу.
@@ -531,4 +554,4 @@ ${materials.length ? `
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-module.exports = { tx, subjectPage, reviewCard, showable, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, stickyCta, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone };
+module.exports = { tx, subjectPage, reviewCard, showable, AGES, ageLabel, agesOf, videoInfo, teachersPage, teacherProfile, teacherCard, heroOffer, benefitsBlock, lessonsBlock, quizDemo, stickyCta, L, GOALS, goalLabel, MESSENGER_OPTIONS, avatar, longDay, capital, trialWizard, trialDone, claimPage };
