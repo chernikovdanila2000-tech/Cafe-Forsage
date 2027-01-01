@@ -34,7 +34,7 @@ const MESSAGE_TYPES = {
   review_sent: 'success', review_short: 'error', review_wait: 'info', receipt_bad: 'error',
   'teacher.scheduleSaved': 'success', 'teacher.bookingCancelled': 'info', 'admin.bookingCancelled': 'info',
   'admin.saved': 'success', 'admin.deleted': 'info', 'admin.held': 'success', 'admin.undone': 'info',
-  'admin.subSaved': 'success', 'admin.trialSaved': 'success', 'admin.subs.adjusted': 'success', 'admin.subs.transferred': 'success', 'admin.subs.adjustBad': 'error', 'admin.subs.adjustUsed': 'error', 'admin.subs.transferNoUser': 'error', 'admin.subs.transferBad': 'error', booking_after_sub: 'error',
+  'admin.subSaved': 'success', 'admin.trialSaved': 'success', 'admin.subs.adjusted': 'success', 'admin.subs.transferred': 'success', 'admin.subs.adjustBad': 'error', 'admin.subs.adjustUsed': 'error', 'admin.subs.transferNoUser': 'error', 'admin.subs.transferBad': 'error', 'admin.subs.granted': 'success', 'admin.subs.grantPhone': 'error', 'admin.subs.grantName': 'error', 'admin.subs.grantBad': 'error', booking_after_sub: 'error',
   'admin.marked': 'success', 'teacher.marked': 'success', 'admin.lessonAdded': 'success', 'admin.lessonHeld': 'success', 'admin.lessonTaken': 'error',
   'admin.lessonError': 'error', 'teacher.lessonSaved': 'success', 'teacher.lessonBooked': 'success', 'teacher.lessonTaken': 'error', 'teacher.lessonError': 'error',
   'admin.confirmed': 'success', 'admin.cancelled': 'info', 'admin.settings.tgTestSent': 'success',
@@ -833,6 +833,7 @@ function dashboard(ctx, { balance, orders, teacher, teachers = [], upcoming = []
           <p class="muted small">${T('dash.stats', { bought: balance.bought, held: balance.held })}</p>
           ${(balance.active || []).map((c) => `<p class="sub-until">📅 ${t(lang, 'dash.subUntil', { name: h(orderName(c.order, lang)), date: day(c.until, lang), n: c.left })}</p>`).join('')}
           ${(balance.packages || []).filter((c) => c.expired && c.burned > 0 && !(balance.active || []).length).slice(-1).map((c) => `<p class="sub-ended">${t(lang, 'dash.subEnded', { date: day(c.until, lang), n: c.burned })}</p>`).join('')}
+          ${(balance.active || []).length ? '' : (balance.packages || []).filter((c) => c.usedUp && !c.expired).slice(-1).map((c) => `<p class="sub-ended">${t(lang, 'dash.subUsed', { n: c.bought })}</p>`).join('')}
           ${Object.entries(balance.byFormat || {}).some(([f, b]) => f !== 'individual' && b.bought) ? `
           <ul class="balance-formats">
             ${Object.entries(balance.byFormat).filter(([, b]) => b.bought).map(([f, b]) => `<li>${FORMAT_ICON[f]} ${formatLabel(f, lang)}: <b>${b.left}</b></li>`).join('')}
@@ -1573,12 +1574,28 @@ function adminOrders(ctx, { orders, counts }) {
   return adminLayout(ctx, 'orders', { title: T('admin.orders.title'), content, counts });
 }
 
-function adminSubscriptions(ctx, { rows, counts }) {
+function adminSubscriptions(ctx, { rows, counts, products = [], today = '' }) {
   const { lang } = ctx;
   const T = (key, vars) => t(lang, key, vars);
-  const pill = { active: 'pill-paid', ending: 'pill-pending', expired: 'pill-cancelled' };
+  const pill = { active: 'pill-paid', ending: 'pill-pending', used: 'pill-cancelled', expired: 'pill-cancelled' };
+  const fmtName = { individual: 'Індивідуально', pair: 'У парі', group: 'У групі' };
   const content = `
     <p class="admin-hint">${T('admin.subs.hint')}</p>
+    <details class="panel sub-grant" id="grant"${rows.length ? '' : ' open'}>
+      <summary><b>+ Видати абонемент за номером телефону</b></summary>
+      <p class="muted small">Якщо учня з таким номером ще немає — його буде створено (вкажіть ім'я). Потім на сторінці «Учні» можна дати йому «Посилання для входу».</p>
+      <form method="post" action="/admin/subscriptions/new" class="form form-2">
+        <label>Телефон<input type="tel" name="phone" required maxlength="30" placeholder="+380 67 000 00 00" autocomplete="off"></label>
+        <label>Ім'я <span class="optional">— для нового учня</span><input name="name" maxlength="80" autocomplete="off"></label>
+        <label>Абонемент<select name="product" required>
+          ${config.FORMATS.map((f) => `<optgroup label="${fmtName[f]}">${products.filter((p) => p.format === f).map((p) => `<option value="${h(p.id)}"${p.id === 'monthly' ? ' selected' : ''}>${p.lessons} ${p.lessons % 10 >= 2 && p.lessons % 10 <= 4 && (p.lessons < 12 || p.lessons > 14) ? "заняття" : "занять"} · ${money(p.price, lang)}</option>`).join('')}</optgroup>`).join('')}
+        </select></label>
+        <label>Сума оплати, ₴ <span class="optional">— порожньо = ціна абонемента, 0 = подарунок</span><input type="number" name="amount" min="0" step="1"></label>
+        <label>Діє з<input type="date" name="start" value="${h(today)}" required></label>
+        <label>Примітка <span class="optional">${T('form.optional')}</span><input name="note" maxlength="200" placeholder="напр. оплатила на картку"></label>
+        <button class="btn btn-dark" type="submit">Видати абонемент</button>
+      </form>
+    </details>
     ${rows.length ? `
     <div class="table-wrap">
       <table class="table">

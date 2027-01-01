@@ -1334,13 +1334,38 @@ function subscriptionRows() {
   return db.orders.packages().map((o) => {
     if (!cache.has(o.user_id)) cache.set(o.user_id, db.lessons.credits(o.user_id, today));
     const c = cache.get(o.user_id).find((x) => x.id === o.id) || { used: 0, rest: o.lessons, left: o.lessons, burned: 0, until: o.valid_until };
-    const state = c.until < today ? 'expired' : c.until <= soon ? 'ending' : 'active';
+    const state = c.until < today ? 'expired' : c.usedUp ? 'used' : c.until <= soon ? 'ending' : 'active';
     return { ...o, start: db.kyivDate(o.paid_at || o.created_at), until: c.until, used: c.used, left: c.left, burned: c.burned, state, total: c.bought != null ? c.bought : o.lessons, history: db.lessons.adjustments(o.id) };
-  }).sort((a, b) => ({ ending: 0, active: 1, expired: 2 }[a.state] - { ending: 0, active: 1, expired: 2 }[b.state]) || a.until.localeCompare(b.until));
+  }).sort((a, b) => ({ ending: 0, active: 1, used: 2, expired: 3 }[a.state] - { ending: 0, active: 1, used: 2, expired: 3 }[b.state]) || a.until.localeCompare(b.until));
 }
 
+const grantProducts = () => config.FORMATS.flatMap((f) => config.packagesOf(f));
 admin.get('/subscriptions', (req, res) => {
-  res.send(views.adminSubscriptions(ctx(req), { rows: subscriptionRows(), counts: adminCounts() }));
+  res.send(views.adminSubscriptions(ctx(req), { rows: subscriptionRows(), counts: adminCounts(), products: grantProducts(), today: db.kyivDate() }));
+});
+
+// Видати абонемент на номер телефону: знаходимо учня за номером, а якщо його ще немає — створюємо (ім'я обов'язкове).
+// Учень без кабінету потім отримає «Посилання для входу» на сторінці «Учні».
+admin.post('/subscriptions/new', (req, res) => {
+  const bad = (m) => res.redirect(`/admin/subscriptions?msg=admin.subs.${m}#grant`);
+  const digits = String(req.body.phone || '').replace(/\D/g, '');
+  if (digits.length < 9 || digits.length > 15) return bad('grantPhone');
+  const phone = digits.length === 9 ? `+380${digits}` : digits.length === 10 && digits.startsWith('0') ? `+38${digits}` : `+${digits}`;
+  const p = grantProducts().find((x) => x.id === req.body.product);
+  if (!p) return bad('grantBad');
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.start || '')) ? req.body.start : db.kyivDate();
+  const amountRaw = String(req.body.amount ?? '').trim();
+  const amount = amountRaw === '' ? p.price : Math.round(Number(amountRaw));
+  if (!(amount >= 0 && amount <= 1000000)) return bad('grantBad');
+  let user = db.users.byPhone(phone);
+  const name = field(req.body.name, 80);
+  if (!user) {
+    if (name.length < 2) return bad('grantName');
+    user = db.users.byId(db.users.quickStudent({ name, phone }));
+  }
+  const id = db.orders.grant({ userId: user.id, product: p.id, lessons: p.lessons, amount, format: p.format, start, note: field(req.body.note, 200) || null });
+  syncHoldOrders(user.id);
+  res.redirect(`/admin/subscriptions?msg=admin.subs.granted#sub-${id}`);
 });
 
 // Додати або зняти заняття в абонементі (напр. учень не зміг прийти з поважної причини або помилка в обліку).
@@ -1383,6 +1408,24 @@ admin.post('/subscriptions/:id/until', (req, res) => {
 function remindSubscriptions() {
   const fmt = (d) => d.split('-').reverse().join('.');
   for (const r of subscriptionRows()) {
+    // Усі заняття відходжено — абонемент завершено: одне повідомлення учню й адміністратору (reminded = 2).
+    if (r.state === 'used' && r.reminded !== 2) {
+      db.orders.markReminded(r.id, 2);
+      const name = views.orderName(r, 'uk');
+      notify.sendTo(db.tgVerify.chatOf(r.user_id), [
+        '✅ <b>Усі заняття абонемента відходжено</b>',
+        `${notify.esc(name)} — ${r.used} з ${r.total}. Абонемент завершено.`,
+        'Щоб продовжити заняття, оформіть новий абонемент.',
+        config.siteUrl && `Продовжити: ${config.siteUrl}/dashboard`,
+      ]);
+      notify.send([
+        '✅ <b>Абонемент відходжено повністю</b>',
+        `${notify.esc(r.user_name)} · ${notify.esc(r.user_phone || r.user_email)}`,
+        `${notify.esc(name)} · ${r.used} з ${r.total} — час запропонувати продовження`,
+        config.siteUrl && `${config.siteUrl}/admin/subscriptions`,
+      ]);
+      continue;
+    }
     if (r.state !== 'ending' || r.reminded) continue;
     db.orders.markReminded(r.id);
     const name = views.orderName(r, 'uk');

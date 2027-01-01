@@ -574,8 +574,16 @@ const orders = {
   setValidUntil(id, date) {
     db.prepare('UPDATE orders SET valid_until = ?, reminded = 0 WHERE id = ?').run(date, id);
   },
-  markReminded(id) {
-    db.prepare('UPDATE orders SET reminded = 1 WHERE id = ?').run(id);
+  markReminded(id, value = 1) {
+    db.prepare('UPDATE orders SET reminded = ? WHERE id = ?').run(value, id);
+  },
+  // Адміністратор видає абонемент (оплата напряму, подарунок тощо): одразу «оплачено», діє місяць від дня початку.
+  grant({ userId, product, lessons, amount = 0, format = 'individual', start, note = null, subject = 'english' }) {
+    const r = db.prepare(`INSERT INTO orders (user_id, product, lessons, amount, contact, format, status, paid_at, manual, note, subject, valid_until, tracked)
+      VALUES (?, ?, ?, ?, 'Видано адміністратором', ?, 'paid', ?, 1, ?, ?, ?, 1)`)
+      .run(userId, product, lessons, amount, format, `${start} 10:00:00`, note, subject, validUntilFrom(start));
+    requests.advanceForUser(userId, 'bought');
+    return Number(r.lastInsertRowid);
   },
   // Усі оплачені абонементи з учнем — для вкладки «Абонементи» й нагадувань.
   packages() {
@@ -642,6 +650,8 @@ const lessons = {
       c.rest = c.bought - c.used;
       c.left = c.expired ? 0 : c.rest;
       c.burned = c.expired ? c.rest : 0;
+      // Абонемент, у якому всі заняття вже відходжено, завершується одразу, не чекаючи кінцевої дати.
+      c.usedUp = c.isPackage && c.bought > 0 && c.rest <= 0;
     }
     return { paid, rows };
   },
@@ -668,7 +678,7 @@ const lessons = {
     let bought = 0; let held = 0; let left = 0;
     for (const b of Object.values(byFormat)) { bought += b.bought; held += b.held; left += b.left; }
     const packages = credits.filter((c) => c.isPackage);
-    const active = packages.filter((c) => !c.expired);
+    const active = packages.filter((c) => !c.expired && !c.usedUp);
     const until = active.length ? active.map((c) => c.until).sort().pop() : null;
     return { bought, held, left, byFormat, packages, active, until, credits };
   },

@@ -54,6 +54,9 @@ test('адмін додає й знімає заняття в абонемент
 });
 
 test('залишок переноситься на інший акаунт за телефоном: там з’являється абонемент на 0 ₴ з тим самим терміном', async () => {
+  const until = (s) => (s.match(/діє до (.+?) включно/) || [])[1];
+  const sourceUntil = until(await left(student));
+  assert.ok(sourceUntil);
   let r = await admin.request(`/admin/subscriptions/${orderId}/transfer`, { method: 'POST', form: { to: '+380 99 000 00 00', count: '1' } });
   assert.match(r.location, /transferNoUser/);
   r = await admin.request(`/admin/subscriptions/${orderId}/transfer`, { method: 'POST', form: { to: '067 111 22 33', count: '6' } });
@@ -67,8 +70,9 @@ test('залишок переноситься на інший акаунт за 
   assert.match(subs, /−?-5 · .* · перенесено → Марта Друга · записалась з іншого номера/);
   assert.match(subs, /\+5 · .* · перенесено від Марта/);
   assert.match(await left(second), /лишилось 5/);
-  const until = (s) => (s.match(/діє до (.+?) включно/) || [])[1];
-  assert.equal(until(await left(second)), until(await left(student)), 'термін дії той самий');
+  assert.equal(until(await left(second)), sourceUntil, 'термін дії той самий');
+  // У першого акаунта всі заняття або відходжено, або перенесено — його абонемент завершено.
+  assert.match(subs, /Усього 2 · відходив 2 · лишилось 0[\s\S]*?Відходжено/);
   // Перенесена оплата не рахується як нова виручка.
   assert.match(plain((await admin.request('/admin/orders')).text), /Марта Друга \S+ \S+ Перенесено адміністратором Абонемент: 8 занять 5 занять 0 ₴/);
 });
